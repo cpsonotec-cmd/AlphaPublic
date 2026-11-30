@@ -6208,16 +6208,22 @@ window.startClinicApp = function(){
   }
   function pppSaleInView(t){ if(t.type!=="sale") return false; if(isCombined()) return true; return (t.entity||"mjs")===acctEntity; }
   function pppCompute(range){
-    var sh=sharedSite().id, G={}, ic={revenue:0, cost:0}, ids={};
+    var sh=sharedSite().id, G={}, ic={revenue:0, cost:0}, ids={}, icPend={}, comb=isCombined();
     function row(loc){ if(!G[loc]) G[loc]={revenue:0, product:0, labour:0, fixed:0, itemCost:0, pats:{}, days:{}, sales:0, zeroCost:0, inferred:0, moved:{labour:0, rent:0}}; return G[loc]; }
     row(sh); activeSites().forEach(function(s){ row(s.id); });
     buildLedger().forEach(function(e){ if(!inRangeR(e.date, range)) return; var loc=e.loc||sh;
       e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a) return; var g=pppGroup(a);
         var v = a.type==="Income" ? (l.cr-l.dr) : (l.dr-l.cr);
         if(g==="interco"){ if(a.type==="Income") ic.revenue+=v; else ic.cost+=v; return; }
+        if(comb && g==="revenue" && isIcIncome(e,a)){ icPend[loc]=(icPend[loc]||0)+v; return; }   // Alpha journal income: matched against the fee below
         if(g==="revenue"||g==="product"||g==="labour"||g==="fixed") row(loc)[g]+=v;
       });
     });
+    // Combined: the same matching as the Home Summary. The fee income Alpha booked by journal is left out up to the fee
+    // cost; any journal income beyond that stays revenue where it was booked.
+    (function(){ var pend=Object.keys(icPend).reduce(function(a,k){ return a+icPend[k]; },0); if(!pend) return;
+      var take=Math.max(0, Math.min(pend, ic.cost-ic.revenue)); ic.revenue+=take; var keep=pend-take;
+      Object.keys(icPend).forEach(function(k){ row(k).revenue+=keep*(icPend[k]/pend); }); })();
     var allPats={}, totalSales=0, zero=0, inferred=0;
     txns.forEach(function(t){ if(!pppSaleInView(t) || !inRangeR(t.date, range)) return; var r=row(t.location||sh);
       var ic2=(t.items||[]).reduce(function(s,i){ return s+(+i.cost||0)*(+i.qty||1); },0);
@@ -8529,16 +8535,18 @@ window.startClinicApp = function(){
   function isIntercoAcct(a){ return !!a && pppAutoGroup(a)==="interco"; }
   // Alpha's management fee income is booked in the books (a QuickBooks alignment journal), not as a sale, so on the
   // Combined view Alpha journal income is the side matched against MJS 7165; only the matched amount is eliminated.
-  function isIcIncome(e, a){ return !!a && a.type==="Income" && (isIntercoAcct(a) || (e && e.ent==="alpha" && e.je && !e.tid)); }
+  function alphaHasFeeAcct(){ return Object.keys(entChart("alpha")).some(function(c){ var a=entChart("alpha")[c]; return a.type==="Income" && isIntercoAcct(a); }); }
+  function isIcIncome(e, a){ if(!a || a.type!=="Income") return false; if(isIntercoAcct(a)) return true;
+    return !!(e && e.ent==="alpha" && e.je && !e.tid && !alphaHasFeeAcct()); }
   // Income and expenses for entries passing test(e). Expenses are grouped by company + account number; groups with the
   // same number AND name in both companies are merged; a name that still appears twice gets the company after it.
   // Combined view only: the intercompany fee (Alpha management fee income against MJS 7165 Consulting Fees) is matched
   // and eliminated from both sides; the amount is returned as interco for a memo line.
   function plCompute(test){
-    var comb=isCombined(), income=0, expenses=0, G={}, icI=0, icX=0;
+    var comb=isCombined(), income=0, expenses=0, G={}, icI=0, icX=0, discInc=0;
     buildLedger().forEach(function(e){ if(!test(e)) return;
       e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a) return;
-        if(a.type==="Income"){ var vi=l.cr-l.dr; income+=vi; if(comb && isIcIncome(e,a)) icI+=vi; }
+        if(a.type==="Income"){ var vi=l.cr-l.dr; income+=vi; if(comb && isIcIncome(e,a)) icI+=vi; if(/discount/i.test(a.name||"")) discInc+=vi; }
         else if(a.type==="Expense"){ var v=l.dr-l.cr; expenses+=v; var en=comb?(e.ent||""):"", k=en+"|"+a.code+"|"+a.name;
           var g=G[k]||(G[k]={ent:en, code:a.code, name:a.name, v:0, ic:comb && isIntercoAcct(a)}); g.v+=v; if(isIntercoAcct(a)) icX+=v; } }); });
     var elim=0;
@@ -8548,7 +8556,7 @@ window.startClinicApp = function(){
     var M={}; Object.keys(G).forEach(function(k){ var g=G[k], mk=g.code+"|"+g.name; if(M[mk]){ M[mk].v+=g.v; if(M[mk].ents.indexOf(g.ent)<0) M[mk].ents.push(g.ent); } else M[mk]={name:g.name, v:g.v, ents:[g.ent]}; });
     var byName={}; Object.keys(M).forEach(function(k){ (byName[M[k].name]=byName[M[k].name]||[]).push(M[k]); });
     var expBy={}; Object.keys(byName).forEach(function(n){ var arr=byName[n]; arr.forEach(function(m){ var lbl=arr.length>1?n+" ("+m.ents.map(function(x){ return ENT_FULL[x]||x; }).join(" + ")+")":n; expBy[lbl]=(expBy[lbl]||0)+m.v; }); });
-    return {income:income, expenses:expenses, net:income-expenses, expBy:expBy, interco:elim, icExp:comb?0:icX};
+    return {income:income, expenses:expenses, net:income-expenses, expBy:expBy, interco:elim, icExp:comb?0:icX, discounts:-discInc};
   }
   function priorRange(range){
     if(!range.start) return null;
@@ -8815,6 +8823,7 @@ window.startClinicApp = function(){
       (acctEntity==="mjs" && cur.icExp>0.004?(function(){ var n2=cur.net+cur.icExp, p2=prior.net+(prior.icExp||0);
         return '<div class="hc-alt"><div class="hc-sub">Without the Consulting Fees (Alpha Male) of $'+money(cur.icExp)+'</div><div class="hc-alt-big" style="color:'+(n2>=0?"var(--good-deep)":"var(--red)")+'">'+sMoney(n2)+'</div>'+
           '<div class="hc-chg-line">'+changeTag(pctChange(n2, p2), true)+' <span class="hc-chg-note">vs prior period \u00b7 expenses $'+money(cur.expenses-cur.icExp)+'</span></div></div>'; })():'')+
+      (cur.discounts>0.004?'<div class="hc-chg-note" style="margin-top:6px">Income is after $'+money(cur.discounts)+' of customer credits and donated gift certificates used (Discounts Given). A sale paid by credit is counted net of the credit.</div>':'')+
       '<div class="hc-bars">'+
         '<div class="hc-bar-row"><span class="hc-bar-lbl">Income</span><div class="hc-track"><div class="hc-fill" style="width:'+(cur.income/maxIE*100).toFixed(1)+'%;background:var(--good)"></div></div><span class="hc-bar-val">$'+money(cur.income)+'</span></div>'+
         '<div class="hc-bar-row"><span class="hc-bar-lbl">Expenses</span><div class="hc-track"><div class="hc-fill" style="width:'+(cur.expenses/maxIE*100).toFixed(1)+'%;background:#0D9488"></div></div><span class="hc-bar-val">$'+money(cur.expenses)+'</span></div>'+
