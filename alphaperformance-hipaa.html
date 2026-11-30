@@ -512,6 +512,7 @@
   .email-skip{color:var(--muted)}
   .email-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
   .contacted-meta{color:#7C3AED!important;font-weight:600}
+  .hc-alt{margin:8px 0 4px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}.hc-alt-big{font-size:22px;font-weight:800}
   .hs-excl{display:flex;gap:7px;align-items:center;font-size:13px;margin:0 0 8px;cursor:pointer}.hc-ic .hc-leg-lbl{font-style:italic}
   .rc-last{align-items:center;gap:10px;flex-wrap:wrap;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}.rc-last span{flex:1}.rc-x{border:0;background:transparent;font-size:18px;cursor:pointer;color:var(--muted)}
   .pr-bmatch{flex-basis:100%;margin-top:6px}.pr-brow{flex-wrap:wrap}
@@ -8534,12 +8535,12 @@ window.startClinicApp = function(){
   // Combined view only: the intercompany fee (Alpha management fee income against MJS 7165 Consulting Fees) is matched
   // and eliminated from both sides; the amount is returned as interco for a memo line.
   function plCompute(test){
-    var comb=isCombined(), income=0, expenses=0, G={}, icI=0;
+    var comb=isCombined(), income=0, expenses=0, G={}, icI=0, icX=0;
     buildLedger().forEach(function(e){ if(!test(e)) return;
       e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a) return;
         if(a.type==="Income"){ var vi=l.cr-l.dr; income+=vi; if(comb && isIcIncome(e,a)) icI+=vi; }
         else if(a.type==="Expense"){ var v=l.dr-l.cr; expenses+=v; var en=comb?(e.ent||""):"", k=en+"|"+a.code+"|"+a.name;
-          var g=G[k]||(G[k]={ent:en, code:a.code, name:a.name, v:0, ic:comb && isIntercoAcct(a)}); g.v+=v; } }); });
+          var g=G[k]||(G[k]={ent:en, code:a.code, name:a.name, v:0, ic:comb && isIntercoAcct(a)}); g.v+=v; if(isIntercoAcct(a)) icX+=v; } }); });
     var elim=0;
     if(comb){ var icE=0; Object.keys(G).forEach(function(k){ if(G[k].ic) icE+=G[k].v; });
       elim=Math.round(Math.max(0, Math.min(icI, icE))*100)/100;
@@ -8547,7 +8548,7 @@ window.startClinicApp = function(){
     var M={}; Object.keys(G).forEach(function(k){ var g=G[k], mk=g.code+"|"+g.name; if(M[mk]){ M[mk].v+=g.v; if(M[mk].ents.indexOf(g.ent)<0) M[mk].ents.push(g.ent); } else M[mk]={name:g.name, v:g.v, ents:[g.ent]}; });
     var byName={}; Object.keys(M).forEach(function(k){ (byName[M[k].name]=byName[M[k].name]||[]).push(M[k]); });
     var expBy={}; Object.keys(byName).forEach(function(n){ var arr=byName[n]; arr.forEach(function(m){ var lbl=arr.length>1?n+" ("+m.ents.map(function(x){ return ENT_FULL[x]||x; }).join(" + ")+")":n; expBy[lbl]=(expBy[lbl]||0)+m.v; }); });
-    return {income:income, expenses:expenses, net:income-expenses, expBy:expBy, interco:elim};
+    return {income:income, expenses:expenses, net:income-expenses, expBy:expBy, interco:elim, icExp:comb?0:icX};
   }
   function priorRange(range){
     if(!range.start) return null;
@@ -8803,13 +8804,17 @@ window.startClinicApp = function(){
   function renderHomeSummary(){
     var range=posRange(), lbl=posPeriodLabel();
     var cur=plForRange(range);
-    var pr=priorRange(range), prior=pr?plForRange(pr):{income:0,expenses:0,net:0,expBy:{}};
+    var pr=priorRange(range), prior=pr?plForRange(pr):{income:0,expenses:0,net:0,expBy:{},icExp:0};
     var maxIE=Math.max(cur.income, cur.expenses, 1);
     var netColor = cur.net>=0 ? "var(--good-deep)" : "var(--red)";
     var plCard='<div class="home-card">'+
       '<div class="hc-head"><span class="hc-title">Profit &amp; Loss</span><span class="hc-period">'+esc(lbl)+'</span></div>'+
       '<div class="hc-sub">Net profit</div><div class="hc-big" style="color:'+netColor+'">$'+money(cur.net)+'</div>'+
       '<div class="hc-chg-line">'+changeTag(pctChange(cur.net, prior.net), true)+' <span class="hc-chg-note">vs prior period</span></div>'+
+      // MJS: the same P&L without the consulting fee paid to Alpha (common ownership), so the clinic's own result is visible
+      (acctEntity==="mjs" && cur.icExp>0.004?(function(){ var n2=cur.net+cur.icExp, p2=prior.net+(prior.icExp||0);
+        return '<div class="hc-alt"><div class="hc-sub">Without the Consulting Fees (Alpha Male) of $'+money(cur.icExp)+'</div><div class="hc-alt-big" style="color:'+(n2>=0?"var(--good-deep)":"var(--red)")+'">'+sMoney(n2)+'</div>'+
+          '<div class="hc-chg-line">'+changeTag(pctChange(n2, p2), true)+' <span class="hc-chg-note">vs prior period \u00b7 expenses $'+money(cur.expenses-cur.icExp)+'</span></div></div>'; })():'')+
       '<div class="hc-bars">'+
         '<div class="hc-bar-row"><span class="hc-bar-lbl">Income</span><div class="hc-track"><div class="hc-fill" style="width:'+(cur.income/maxIE*100).toFixed(1)+'%;background:var(--good)"></div></div><span class="hc-bar-val">$'+money(cur.income)+'</span></div>'+
         '<div class="hc-bar-row"><span class="hc-bar-lbl">Expenses</span><div class="hc-track"><div class="hc-fill" style="width:'+(cur.expenses/maxIE*100).toFixed(1)+'%;background:#0D9488"></div></div><span class="hc-bar-val">$'+money(cur.expenses)+'</span></div>'+
