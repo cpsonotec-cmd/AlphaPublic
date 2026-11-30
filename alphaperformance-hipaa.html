@@ -8526,6 +8526,9 @@ window.startClinicApp = function(){
   function inRangeR(iso, r){ var d=parseISO(iso); if(!d) return false; if(r.start && d<r.start) return false; if(r.end && d>r.end) return false; return true; }
   function plForRange(range){ return plCompute(function(e){ return inRangeR(e.date, range); }); }
   function isIntercoAcct(a){ return !!a && pppAutoGroup(a)==="interco"; }
+  // Alpha's management fee income is booked in the books (a QuickBooks alignment journal), not as a sale, so on the
+  // Combined view Alpha journal income is the side matched against MJS 7165; only the matched amount is eliminated.
+  function isIcIncome(e, a){ return !!a && a.type==="Income" && (isIntercoAcct(a) || (e && e.ent==="alpha" && e.je && !e.tid)); }
   // Income and expenses for entries passing test(e). Expenses are grouped by company + account number; groups with the
   // same number AND name in both companies are merged; a name that still appears twice gets the company after it.
   // Combined view only: the intercompany fee (Alpha management fee income against MJS 7165 Consulting Fees) is matched
@@ -8534,7 +8537,7 @@ window.startClinicApp = function(){
     var comb=isCombined(), income=0, expenses=0, G={}, icI=0;
     buildLedger().forEach(function(e){ if(!test(e)) return;
       e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a) return;
-        if(a.type==="Income"){ var vi=l.cr-l.dr; income+=vi; if(comb && isIntercoAcct(a)) icI+=vi; }
+        if(a.type==="Income"){ var vi=l.cr-l.dr; income+=vi; if(comb && isIcIncome(e,a)) icI+=vi; }
         else if(a.type==="Expense"){ var v=l.dr-l.cr; expenses+=v; var en=comb?(e.ent||""):"", k=en+"|"+a.code+"|"+a.name;
           var g=G[k]||(G[k]={ent:en, code:a.code, name:a.name, v:0, ic:comb && isIntercoAcct(a)}); g.v+=v; } }); });
     var elim=0;
@@ -8583,7 +8586,7 @@ window.startClinicApp = function(){
       var k=d.getFullYear()+"-"+(d.getMonth()<9?"0":"")+(d.getMonth()+1);
       var b=months[idx[k]]; if(!b) return;
       e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a) return;
-        var ic=isCombined() && isIntercoAcct(a);
+        var ic=isCombined() && (a.type==="Income"?isIcIncome(e,a):isIntercoAcct(a));
         if(a.type==="Income"){ b.rev+=(l.cr-l.dr); if(ic) b.icI=(b.icI||0)+(l.cr-l.dr); }
         else if(a.type==="Expense"){ b.exp+=(l.dr-l.cr); if(ic) b.icE=(b.icE||0)+(l.dr-l.cr); }
       });
@@ -8656,7 +8659,7 @@ window.startClinicApp = function(){
     order.forEach(row);
     buildLedger().forEach(function(e){ if(!inRangeR(e.date, range)) return;
       var inc=0; e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a) return;
-        if(comb && isIntercoAcct(a)){ if(a.type==="Income") icI+=(l.cr-l.dr); else if(a.type==="Expense") icE+=(l.dr-l.cr); return; }
+        if(comb && (a.type==="Income"?isIcIncome(e,a):isIntercoAcct(a))){ if(a.type==="Income") icI+=(l.cr-l.dr); else if(a.type==="Expense") icE+=(l.dr-l.cr); return; }
         if(a.type==="Income") inc+=(l.cr-l.dr); });
       if(Math.abs(inc)<0.0001) return;
       if(exclInf && e.tid && e.locInf){ exRev+=inc; return; }
@@ -11352,6 +11355,9 @@ window.startClinicApp = function(){
   try{ dedupeRegProducts(); }catch(e){}
   try{ alphaChartToQB(); }catch(e){ console.error("[alpha chart]", e); }
   try{ needleHeadMigrate(); }catch(e){ console.error("[needle heads]", e); }
+  try{ (function(){ if(settings.alpha4000V) return; var A=load("alphaperf_accounts_alpha",null); if(!A||!A.length||!load("alphaperf_txns",null)) return;
+    if(!A.some(function(a){ return a.code==="4000"; })){ A.push({id:"4000", code:"4000", name:"Income per QuickBooks (alignment)", type:"Income"}); store.set("alphaperf_accounts_alpha", JSON.stringify(A)); if(acctEntity==="alpha"){ try{ loadEntity("alpha"); }catch(e){} } }
+    settings.alpha4000V="2026-11-30"; saveSettings(); })(); }catch(e){ console.error("[alpha 4000]", e); }
   try{ if(load("alphaperf_txns",null)) rcSeed(); }catch(e){ console.error("[receipt seed]", e); }
   try{ backfillClientLinks(); }catch(e){}
   try{ runMembershipBilling(); }catch(e){}
