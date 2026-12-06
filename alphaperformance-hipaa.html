@@ -1914,7 +1914,8 @@
         <label class="inv-lowtoggle"><input type="checkbox" id="invTrackedOnly" checked> Stocked items only</label>
         <label class="inv-lowtoggle"><input type="checkbox" id="invLowOnly"> Low / out only</label>
         <label class="inv-lowtoggle"><input type="checkbox" id="invShowDisc"> Show discontinued <span id="invDiscN"></span></label>
-        <button class="btn-primary inv-add" id="invAddBtn">+ Add item</button>
+        <button class="btn-primary inv-add" id="invRecvBtn" title="Medications or supplements that arrived: quantity, cost and who it came from">+ Add inventory</button>
+        <button class="btn-ghost inv-add" id="invAddBtn">+ Add item</button>
         <button class="btn-ghost inv-add" id="invUploadBtn" title="Import from an invoice or price list">Upload invoice</button>
         <button class="btn-ghost inv-add" id="invMoveBtn" title="Move stock from one location to another">Move stock</button>
         <button class="btn-ghost inv-add" id="invNeedleBtn" title="Needles, syringes and containers: types and cost">Supplies</button>
@@ -4367,6 +4368,75 @@ window.startClinicApp = function(){
       invPutMg(bulkKey(b), r); saveInventory();
       if(window.__hipAudit) window.__hipAudit("bulk_stock", b.name+" "+siteName(l)+": "+why+" ("+ini+")");
       gcModalClose(); paintInventory(); toast(b.name+": "+why); };
+  }
+  // ---------- Receive stock (6 Dec 2026) ----------
+  // Medications and supplements arriving: quantity at a location, cost per unit and who it came from. The purchase is kept
+  // on the item (p.buys), the stock moves up at that location, and the item's cost follows the latest price (optional).
+  // Bulk mg medications (e.g. Tirzepatide) are received by the bottle in their own form.
+  function recvItems(){ ensureRegProducts(); var out=[];
+    ["mjs","alpha"].forEach(function(e){ (regProducts[e]||[]).forEach(function(p){ if(!p || !p.name || p.discontinued) return;
+      if(!/^(Medication|Supplement|Treatment)$/i.test(p.cat||"")) return; if(bulkFor(p.name)) return; out.push({e:e, p:p}); }); });
+    return out.sort(function(a,b){ return a.p.name.localeCompare(b.p.name); }); }
+  function recvVendors(){ var v={}; ["mjs","alpha"].forEach(function(e){ (regProducts[e]||[]).forEach(function(p){ if(p && p.vendor) v[p.vendor]=1; (p&&p.buys||[]).forEach(function(b){ if(b.vendor) v[b.vendor]=1; }); }); }); return Object.keys(v).sort(); }
+  function openReceiveStock(preName){
+    var items=recvItems(), act=sites.filter(function(x){ return x.active!==false; }), l0=invLoc!=="all"?invLoc:((typeof tillSite==="function"&&tillSite())?tillSite():invShared()), pick=null;
+    gcModalShow("Receive stock",
+      '<div class="pos-field"><label>Medication or supplement</label><div class="client-search" style="position:relative"><input type="text" id="rsQ" placeholder="Search an item" autocomplete="off"><div class="client-drop" id="rsDrop" style="display:none"></div></div>'+
+        (bulkPools.length?'<div class="gc-hint">Bulk mg medications ('+esc(bulkPools.map(function(b){ return b.name; }).join(", "))+') are received by the bottle: <a href="#" id="rsBulk">open '+esc(bulkPools[0].name)+'</a>.</div>':'')+'</div>'+
+      '<div id="rsLast" class="gc-hint"></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>Quantity received</label><input type="number" id="rsQty" min="1" step="1" inputmode="numeric"></div><div class="pos-field"><label>Location</label><select id="rsLoc">'+act.map(function(s){ return '<option value="'+esc(s.id)+'"'+(s.id===l0?' selected':'')+'>'+esc(s.name)+'</option>'; }).join("")+'</select></div></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>Cost per unit $</label><input type="number" id="rsCost" min="0" step="0.01" inputmode="decimal"></div><div class="pos-field"><label>Total paid $</label><input type="number" id="rsTotal" min="0" step="0.01" inputmode="decimal"></div></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>From (vendor / supplier)</label><input type="text" id="rsVendor" list="rsVendList" placeholder="e.g. Empower Pharmacy, Thorne"><datalist id="rsVendList">'+recvVendors().map(function(v){ return '<option value="'+esc(v)+'">'; }).join("")+'</datalist></div>'+
+        '<div class="pos-field"><label>Invoice / order # (optional)</label><input type="text" id="rsRef" maxlength="40"></div></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>Date received</label><input type="date" id="rsDate" value="'+todayISO()+'"></div><div class="pos-field"><label>Your initials</label><input type="text" id="rsIni" maxlength="4" placeholder="e.g. CP" style="text-transform:uppercase"></div></div>'+
+      '<label class="gc-xfer-check" style="margin-left:0"><input type="checkbox" id="rsSetCost" checked> Use this price as the item’s cost from now on</label>'+
+      '<div class="gc-hint" id="rsHint"></div><div class="sub-err" id="rsErr"></div>',
+      '<button class="btn-ghost" id="rsCancel" type="button">Cancel</button><button class="btn-primary" id="rsGo" type="button">Receive</button>');
+    function choose(x){ pick=x; $("rsQ").value=x.p.name+" ("+(ENT_FULL[x.e]||x.e)+")"; $("rsDrop").style.display="none";
+      if(!$("rsCost").value && +x.p.cost>0) $("rsCost").value=(+x.p.cost).toFixed(2);
+      if(!$("rsVendor").value && x.p.vendor) $("rsVendor").value=x.p.vendor;
+      var lb=(x.p.buys||[]).slice(-1)[0];
+      $("rsLast").textContent=lb?("Last received "+fmtDate(parseISO(lb.date))+": "+lb.qty+" at $"+money(lb.unitCost)+(lb.vendor?" from "+lb.vendor:"")):("Current cost $"+money(+x.p.cost||0)+(x.p.vendor?" · usually from "+x.p.vendor:""));
+      hint(); setTimeout(function(){ try{ $("rsQty").focus(); }catch(e){} },30); }
+    $("rsQ").oninput=function(){ pick=null; var v=this.value.trim().toLowerCase(), dd=$("rsDrop"); if(!v){ dd.style.display="none"; return; }
+      var hits=items.filter(function(x){ return x.p.name.toLowerCase().indexOf(v)>=0 || String(x.p.vendor||"").toLowerCase().indexOf(v)>=0; }).slice(0,14);
+      dd.innerHTML=hits.length?hits.map(function(x,i){ return '<div class="cd-item" data-rsi="'+i+'"><span class="pd-name">'+esc(x.p.name)+'</span><span class="pkg-sub">'+esc(x.p.cat||"")+' · '+esc(ENT_FULL[x.e]||x.e)+' · on hand '+invAt(x.p.name,"all")+'</span></div>'; }).join(""):'<div class="cd-empty">Not in Items yet. Add it with + Add item first.</div>';
+      dd.style.display="block";
+      Array.prototype.forEach.call(dd.querySelectorAll("[data-rsi]"),function(it){ it.onmousedown=function(e){ e.preventDefault(); choose(hits[+it.getAttribute("data-rsi")]); }; }); };
+    $("rsQ").onblur=function(){ setTimeout(function(){ $("rsDrop").style.display="none"; },150); };
+    var lastEdit="cost";
+    function hint(){ var q=+$("rsQty").value||0, c=+$("rsCost").value, t=+$("rsTotal").value;
+      if(lastEdit==="cost" && q>0 && $("rsCost").value!=="") $("rsTotal").value=(Math.round(q*c*100)/100).toFixed(2);
+      if(lastEdit==="total" && q>0 && $("rsTotal").value!=="") $("rsCost").value=(Math.round(t/q*100)/100).toFixed(2);
+      if(!pick){ $("rsHint").textContent=""; return; }
+      var l=$("rsLoc").value, have=invAt(pick.p.name, l), c2=+$("rsCost").value||0, old=+pick.p.cost||0;
+      $("rsHint").textContent=siteName(l)+" has "+have+(q?" → "+(have+q):"")+(c2>0 && old>0 && Math.abs(c2-old)>0.004?" · cost $"+money(old)+" → $"+money(c2)+" ("+(c2>old?"+":"")+Math.round((c2-old)/old*100)+"%)":""); }
+    $("rsQty").oninput=hint; $("rsLoc").onchange=hint; $("rsCost").oninput=function(){ lastEdit="cost"; hint(); }; $("rsTotal").oninput=function(){ lastEdit="total"; hint(); };
+    if($("rsBulk")) $("rsBulk").onclick=function(e){ e.preventDefault(); openBulkAct(bulkPools[0].id, "recv"); };
+    $("rsCancel").onclick=gcModalClose;
+    $("rsGo").onclick=function(){
+      var q=Math.round(+$("rsQty").value||0), c=+$("rsCost").value, l=$("rsLoc").value, ven=($("rsVendor").value||"").trim(), ref=($("rsRef").value||"").trim(), d=$("rsDate").value, ini=($("rsIni").value||"").trim().toUpperCase();
+      if(!pick){ $("rsErr").textContent="Pick the item from the list."; return; }
+      if(!(q>0)){ $("rsErr").textContent="Enter the quantity received."; return; }
+      if(!($("rsCost").value!=="" && c>=0)){ $("rsErr").textContent="Enter the cost per unit (0 if free)."; return; }
+      if(!ven){ $("rsErr").textContent="Enter who it came from."; return; }
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ $("rsErr").textContent="Enter the date received."; return; }
+      if(!/^[A-Z]{2,4}$/.test(ini)){ $("rsErr").textContent="Enter your initials."; return; }
+      var r=invRec(pick.p.name), have=r.loc[l]||0, unit=Math.round(c*100)/100, tot=Math.round(q*unit*100)/100;
+      r.loc[l]=have+q;
+      var why="received "+q+" from "+ven+" at $"+money(unit)+(ref?" (#"+ref+")":"");
+      r.adj=(r.adj||[]).concat([{date:d, delta:q, site:l, by:ini, reason:why+" ("+ini+")", unitCost:unit, vendor:ven, ref:ref}]);
+      invPut(pick.p.name, r); saveInventory();
+      pick.p.buys=(pick.p.buys||[]).concat([{date:d, qty:q, unitCost:unit, total:tot, vendor:ven, ref:ref, site:l, by:ini, at:new Date().toISOString()}]).slice(-100);
+      pick.p.vendor=ven;
+      var costMsg="";
+      if($("rsSetCost").checked && Math.abs(unit-(+pick.p.cost||0))>0.004){ costMsg=" · cost $"+money(+pick.p.cost||0)+" → $"+money(unit); pick.p.cost=unit; }
+      saveRegProducts();
+      if(window.__hipAudit) window.__hipAudit("stock_received", pick.p.name+" · "+siteName(l)+" +"+q+" · $"+money(unit)+" · "+ven+" ("+ini+")");
+      gcModalClose(); paintInventory(); toast(pick.p.name+": +"+q+" at "+siteName(l)+costMsg);
+    };
+    if(preName){ var x=items.filter(function(y){ return y.p.name===preName; })[0]; if(x) choose(x); }
+    setTimeout(function(){ try{ (pick?$("rsQty"):$("rsQ")).focus(); }catch(e){} },60);
   }
   // like invPut but keeps fractions of a mg
   function invPutMg(name, r){ var m={}, t=0; for(var k in r.loc){ var v=Math.max(0, Math.round((+r.loc[k]||0)*1000)/1000); if(v){ m[k]=v; t+=v; } } inventory[name]={qty:Math.round(t*1000)/1000, loc:m, reorderAt:+r.reorderAt||0, startQty:+r.startQty||0, adj:r.adj||[], unit:"mg"}; }
@@ -7073,6 +7143,7 @@ window.startClinicApp = function(){
       $("invShowDisc").onchange=paintInventory;
       $("invAddBtn").onclick=function(){ openInvForm(null,null); };
       $("invMoveBtn").onclick=function(){ openInvMove(null); };
+      $("invRecvBtn").onclick=function(){ openReceiveStock(null); };
       $("invNeedleBtn").onclick=openNeedleTypes;
       $("invUploadBtn").onclick=openInvImport;
       $("invImpClose").onclick=closeInvImport;
