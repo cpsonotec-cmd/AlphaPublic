@@ -512,6 +512,7 @@
   .email-skip{color:var(--muted)}
   .email-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
   .contacted-meta{color:#7C3AED!important;font-weight:600}
+  .p-inact-banner{align-items:center;gap:10px;background:#F3F4F6;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:14px;font-size:14px;font-weight:600}.p-inact-banner span{flex:1}
   .cl-alert-text{background:#FEF3C7;border:1px solid #F59E0B;border-radius:10px;padding:12px;font-size:16px;font-weight:600;margin-bottom:8px}.cl-alert-bar{align-items:center;gap:10px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}.cl-alert-bar.pend{background:#FEF3C7;border-color:#F59E0B}.cl-alert-bar span:first-child{flex:1}.cl-alert-ok{color:var(--good-deep);font-size:12px;font-weight:700}.alert-field textarea{border-color:#F59E0B}.alert-meta{font-size:12px;color:var(--muted);margin-top:4px}
   .hc-alt{margin:8px 0 4px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}.hc-alt-big{font-size:22px;font-weight:800}
   .hs-excl{display:flex;gap:7px;align-items:center;font-size:13px;margin:0 0 8px;cursor:pointer}.hc-ic .hc-leg-lbl{font-style:italic}
@@ -2188,6 +2189,7 @@
     </button>
   </div>
   <div class="panel-body">
+    <div id="pInactiveBanner" class="p-inact-banner" style="display:none"></div>
     <div class="field">
       <label for="pName">Full name</label>
       <input type="text" id="pName" placeholder="e.g. Jordan Rivera" autocomplete="off">
@@ -10309,7 +10311,7 @@ window.startClinicApp = function(){
     fillMembTierSelect(tiers[0]&&tiers[0].name); setMembCycle("monthly");
     $("pmStart").value=todayISO(); $("pmStatus").value="active"; if($("pmAutoBill")) $("pmAutoBill").checked=true;
     setMembOn(!!withMemb);
-    setActiveOn(true); $("pInactiveReason").value=""; $("pInactiveDetail").value=""; syncInactiveDetail();
+    setActiveOn(true); $("pInactiveReason").value=""; $("pInactiveDetail").value=""; syncInactiveDetail(); if($("pInactiveBanner")) $("pInactiveBanner").style.display="none";
     renderStageTrack();
     $("pPurchasesField").style.display="none"; if($("pSuppsField")) $("pSuppsField").style.display="none";
     openPPanel();
@@ -10344,6 +10346,14 @@ window.startClinicApp = function(){
     if($("pmAutoBill")) $("pmAutoBill").checked = (p.autoBill!==false);
     setMembOn(!!p.isMember);
     setActiveOn(p.active!==false); $("pInactiveReason").value=p.inactiveReason||""; $("pInactiveDetail").value=p.inactiveDetail||""; syncInactiveDetail();
+    // an inactive client gets a banner at the top with one tap to bring them back (the switch itself is far down the form)
+    (function(){ var bn=$("pInactiveBanner"); if(!bn) return; var cold=isColdLead(p);
+      if(p.active!==false && !cold){ bn.style.display="none"; bn.innerHTML=""; return; }
+      bn.style.display="flex";
+      bn.innerHTML='<span>'+(p.active===false?'Inactive'+(p.inactiveReason?' \u00b7 '+esc(p.inactiveReason):''):'Inactive lead'+(p.coldReason?' \u00b7 '+esc(p.coldReason):''))+'</span><button type="button" class="btn-primary sub-mini" id="pReactivate">Make active</button>';
+      $("pReactivate").onclick=function(){ setActiveOn(true); $("pInactiveReason").value=""; $("pInactiveDetail").value=""; syncInactiveDetail();
+        if($("pColdLead")){ $("pColdLead").checked=false; if($("pColdReason")) $("pColdReason").style.display="none"; }
+        $("pSaveBtn").click(); toast(p.name+" is active again"); }; })();
     renderStageTrack();
     renderClientPurchases(id);
     openPPanel();
