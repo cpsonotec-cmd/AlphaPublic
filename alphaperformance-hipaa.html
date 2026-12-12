@@ -512,6 +512,7 @@
   .email-skip{color:var(--muted)}
   .email-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
   .contacted-meta{color:#7C3AED!important;font-weight:600}
+  .bk-ent{margin-bottom:10px}.bk-h{font-weight:800;font-size:13px;margin-bottom:4px}.bk-bad,.bk-warn,.bk-ok{font-size:13px;padding:6px 9px;border-radius:8px;margin-bottom:4px}.bk-bad{background:#FEF2F2;color:#991B1B}.bk-warn{background:#FFFBEB;color:#92400E}.bk-ok{background:#F0FDF4;color:#166534}
   .p-inact-banner{align-items:center;gap:10px;background:#F3F4F6;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:14px;font-size:14px;font-weight:600}.p-inact-banner span{flex:1}
   .cl-alert-text{background:#FEF3C7;border:1px solid #F59E0B;border-radius:10px;padding:12px;font-size:16px;font-weight:600;margin-bottom:8px}.cl-alert-bar{align-items:center;gap:10px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}.cl-alert-bar.pend{background:#FEF3C7;border-color:#F59E0B}.cl-alert-bar span:first-child{flex:1}.cl-alert-ok{color:var(--good-deep);font-size:12px;font-weight:700}.alert-field textarea{border-color:#F59E0B}.alert-meta{font-size:12px;color:var(--muted);margin-top:4px}
   .hc-alt{margin:8px 0 4px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}.hc-alt-big{font-size:22px;font-weight:800}
@@ -927,7 +928,7 @@
   .till-opt{display:block;width:100%;text-align:left;padding:14px 16px;margin-bottom:8px;border:2px solid var(--line);border-radius:12px;background:var(--card);font-size:16px;font-weight:700;color:var(--ink);cursor:pointer}
   .till-opt.on{border-color:var(--emerald,#059669)}
   .till-opt span{font-weight:500;font-size:12.5px;color:var(--muted)}
-  #posExpLoc{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
+  #posExpLoc,#posExpPaid{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
   #jeLoc{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:15px}
   .site-edit{border:1px solid var(--line);border-radius:11px;padding:10px;margin-bottom:8px}
   .site-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -2048,6 +2049,7 @@
             <div class="pw"><input type="number" id="posExpAmt" placeholder="Amount" min="0"></div>
             <input type="date" id="posExpDate">
             <select id="posExpLoc" title="Location this cost belongs to"></select>
+            <select id="posExpPaid" title="How it was paid"></select>
             <button type="button" class="vc-add" id="posExpSave">Save</button>
           </div>
         </div>
@@ -2072,6 +2074,7 @@
       </div>
       <div class="rep-card"><h3 class="rep-h">Profit &amp; Loss <span class="rep-sub" id="fsPeriodLbl"></span></h3><div id="fsIncome"></div></div>
       <div class="rep-card"><h3 class="rep-h">Balance sheet <span class="rep-sub">as of today</span></h3><div id="fsBalance"></div></div>
+      <div class="rep-card"><h3 class="rep-h">Books check <span class="rep-sub">accounts missing from the chart, balance, intercompany fee</span></h3><div id="fsCheck"></div></div>
       <div class="rep-card"><h3 class="rep-h">A/R aging summary <span class="rep-sub">open invoices, as of today</span></h3><div id="fsAR"></div></div>
       <div class="rep-card">
         <div class="mo-yearbar"><button class="mo-yr-btn" id="moPrevYear" aria-label="Previous year">&lsaquo;</button><span class="mo-yr-lbl" id="moYearLbl"></span><button class="mo-yr-btn" id="moNextYear" aria-label="Next year">&rsaquo;</button></div>
@@ -4019,7 +4022,8 @@ window.startClinicApp = function(){
     ["mjs","alpha"].forEach(function(e){ (load("alphaperf_journals_"+e,[])||[]).forEach(function(j){ if(j.cashOp && ok(j.location)) out.push({e:e, j:j}); }); });
     txns.forEach(function(t){ if(t.type==="expense" && t.paidFrom==="safe" && ok(t.location)) out.push({e:t.entity||"mjs", t:t}); });
     return out.sort(function(a,b){ var da=(a.j||a.t).date||"", db=(b.j||b.t).date||""; return db.localeCompare(da) || ((b.j||b.t).at||"").localeCompare((a.j||a.t).at||""); }); }
-  function cashPostJE(ent, je){ var k="alphaperf_journals_"+ent, js=load(k,[])||[]; js.push(je); store.set(k, JSON.stringify(js)); if(!isCombined() && acctEntity===ent) journals=js;
+  function cashPostJE(ent, je){ var _bad=journalAcctProblems(ent, je&&je.lines); if(_bad.length){ console.error("[journal refused]", ent, _bad, je); toast(journalRejectMsg(ent, _bad)); throw new Error("journal refused: "+_bad.join(",")); }
+    var k="alphaperf_journals_"+ent, js=load(k,[])||[]; js.push(je); store.set(k, JSON.stringify(js)); if(!isCombined() && acctEntity===ent) journals=js;
     if(window.__recordWrite){ try{ window.__recordWrite(k); }catch(e){} } if(typeof schedulePush==="function") schedulePush(); }
   function cashId(){ return "cash"+Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
   function cashWho(){ return window.__curEmail?window.__curEmail():""; }
@@ -6239,7 +6243,10 @@ window.startClinicApp = function(){
     Array.prototype.forEach.call(m.querySelectorAll("[data-till]"),function(b){ b.onclick=function(){ setTill(b.getAttribute("data-till")); m.classList.remove("show"); toast("Register location: "+siteName(b.getAttribute("data-till"))); }; });
   }
   function siteOptions(sel){ return sites.filter(function(s){ return s.active!==false || s.id===sel; }).map(function(s){ return '<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.name)+(s.shared?' (shared costs)':'')+'</option>'; }).join(""); }
-  function fillSiteSelects(){ ["posExpLoc","jeLoc"].forEach(function(id){ var el=$(id); if(el){ var v=el.value||sharedSite().id; el.innerHTML=siteOptions(v); el.value=v; } }); }
+  function fillSiteSelects(){ ["posExpLoc","jeLoc"].forEach(function(id){ var el=$(id); if(el){ var v=el.value||sharedSite().id; el.innerHTML=siteOptions(v); el.value=v; } }); try{ fillExpPaid(); }catch(e){} }
+  function fillExpPaid(){ var el=$("posExpPaid"); if(!el) return; var ent=isCombined()?"mjs":acctEntity, v=el.value||"bank";
+    el.innerHTML='<option value="bank">Paid from bank</option>'+cardAccts(ent).map(function(a){ return '<option value="'+esc(a.code)+'">'+esc(a.name)+'</option>'; }).join("")+'<option value="safe">Cash from safe</option>';
+    el.value=Array.prototype.some.call(el.options,function(o){ return o.value===v; })?v:"bank"; }
   // anything saved without a location: shared site, marked as inferred (not captured)
   // fills only rows with no location AND no recorded source; an explicit location is never overwritten
   function stampMissingSites(){ var sh=sharedSite().id, n=0; txns.forEach(function(t){ if(t && !t.location && !t.locSrc){ t.location=sh; t.locInferred=true; t.locSrc=t.locSrc||"default"; n++; } }); return n; }
@@ -6870,7 +6877,7 @@ window.startClinicApp = function(){
         var ee=t.entity||"mjs";
         if(!both && ee!==acctEntity) return;
         var code=acctCodeByNameEnt(ee, t.category||t.name)||acctCodeOnChart(ee, t.account)||acctCodeByName(t.category||t.name)||"5900";
-        entries.push({tid:t.id,date:t.date,ref:"EXP",memo:(t.name||t.category||"Expense")+(t.paidFrom==="safe"?" (cash from safe)":""),lines:[{acct:code,dr:t.amount||0,cr:0},{acct:(t.paidFrom==="safe"?"1005":"1000"),dr:0,cr:t.amount||0}],ent:ee});
+        entries.push({tid:t.id,date:t.date,ref:"EXP",memo:(t.name||t.category||"Expense")+(t.paidFrom==="safe"?" (cash from safe)":""),lines:[{acct:code,dr:t.amount||0,cr:0},{acct:expFundAcct(t),dr:0,cr:t.amount||0}],ent:ee});
       }
     }
     // promotional/donated certificates post nothing at issue (they become a discount when redeemed).
@@ -6885,10 +6892,11 @@ window.startClinicApp = function(){
     jsrc.forEach(function(x){ var j=x.j; entries.push({loc:j.location||_shLoc,ent:x.e,date:j.date,ref:"JE",memo:j.memo,je:j.id,lines:(j.lines||[]).map(function(l){return {acct:l.acct,dr:+l.dr||0,cr:+l.cr||0};})}); });
     return entries.sort(function(a,b){return (a.date||"").localeCompare(b.date||"");});
   }
+  var acctUnknownBal={};
   function accountBalances(upToEnd){
-    var bal={}, ent=buildLedger();
+    var bal={}, ent=buildLedger(); acctUnknownBal={};
     ent.forEach(function(e){ if(upToEnd && !inPosRange(e.date)) return;
-      e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a) return;
+      e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a){ var uk=(e.ent?e.ent+" ":"")+l.acct; acctUnknownBal[uk]=(acctUnknownBal[uk]||0)+((+l.dr||0)-(+l.cr||0)); return; }
         var sign=(a.type==="Asset"||a.type==="Expense")?1:-1;
         bal[l.acct]=(bal[l.acct]||0)+sign*(l.dr-l.cr);
       });
@@ -8589,6 +8597,67 @@ window.startClinicApp = function(){
     return '<div class="fs-row'+(opts.bold?" fs-bold":"")+(opts.top?" fs-top":"")+(opts.sub?" fs-sub":"")+'">'+
       '<span>'+esc(label)+'</span><span class="fs-val'+(val<0?" neg":"")+'">'+(val<0?"−$"+money(-val):"$"+money(val))+'</span></div>';
   }
+  // ---------- Books integrity (12 Dec 2026) ----------
+  // A journal line must name an account in that company's chart. Lines on unknown accounts used to be dropped silently by
+  // the ledger while the other side posted, so cash moved against nothing. Now: the app refuses such a journal whole,
+  // the balance sheet shows unknown accounts and any imbalance, and a books check lists every problem in stored data.
+  function chartHas(ent, code){ return !!entChart(ent)[String(code)]; }
+  function journalAcctProblems(ent, lines){ var bad=[]; (lines||[]).forEach(function(l){ if(!l) return; var c=String(l.acct||""); if((+l.dr||0)===0 && (+l.cr||0)===0) return; if(!c || !chartHas(ent, c)){ if(bad.indexOf(c||"(blank)")<0) bad.push(c||"(blank)"); } }); return bad; }
+  function journalRejectMsg(ent, bad){ return "Not saved: account"+(bad.length===1?" ":"s ")+bad.join(", ")+" "+(bad.length===1?"is":"are")+" not in the "+(ENT_FULL[ent]||ent)+" chart of accounts. Add "+(bad.length===1?"it":"them")+" in Accounts first. Nothing was written."; }
+  window.__journalAcctProblems=journalAcctProblems;
+  // the card or account an expense was paid from: card liabilities in this company's chart
+  function cardAccts(ent){ var m=entChart(ent); return Object.keys(m).map(function(c){ return m[c]; }).filter(function(a){ return a.type==="Liability" && /card/i.test(a.name||""); }); }
+  function expFundAcct(t){ var ee=t.entity||"mjs"; if(t.fundAcct && chartHas(ee, t.fundAcct)) return String(t.fundAcct); return t.paidFrom==="safe"?"1005":"1000"; }
+  function booksCheck(ents){
+    ents=ents||["mjs","alpha"]; var out={};
+    ents.forEach(function(ent){ var R={unknown:{}, expUnknown:[], negAssets:[], residual:0, ok:true};
+      (load("alphaperf_journals_"+ent,[])||[]).forEach(function(j){ (j.lines||[]).forEach(function(l){ var c=String(l.acct||""); if(!chartHas(ent,c) && ((+l.dr||0)||(+l.cr||0))){ var u=R.unknown[c]||(R.unknown[c]={code:c, lines:0, net:0, journals:[]}); u.lines++; u.net+=(+l.dr||0)-(+l.cr||0); if(u.journals.indexOf(j.id)<0) u.journals.push(j.id); } }); });
+      txns.forEach(function(t){ if(t.type!=="expense" || (t.entity||"mjs")!==ent) return; var code=acctCodeByNameEnt(ent, t.category||t.name)||acctCodeOnChart(ent, t.account); if(!code) R.expUnknown.push({id:t.id, date:t.date, category:t.category||t.name||"", amount:+t.amount||0}); });
+      // balances from this company's own ledger lines, strictly on its own chart
+      var keep=acctEntity; acctEntity="both"; var bal={};
+      try{ buildLedger().forEach(function(e){ if(e.ent!==ent) return; e.lines.forEach(function(l){ var c=String(l.acct); bal[c]=(bal[c]||0)+((+l.dr||0)-(+l.cr||0)); }); }); } finally { acctEntity=keep; }
+      var ch=entChart(ent), A=0, L=0, E=0, I=0, X=0, U=0;
+      Object.keys(bal).forEach(function(c){ var a=ch[c], v=bal[c]; if(!a){ U+=v; return; }
+        if(a.type==="Asset"){ A+=v; if(v<-0.005) R.negAssets.push({code:c, name:a.name, bal:Math.round(v*100)/100}); }
+        else if(a.type==="Liability") L-=v; else if(a.type==="Equity") E-=v; else if(a.type==="Income") I-=v; else if(a.type==="Expense") X+=v; });
+      R.assets=Math.round(A*100)/100; R.liabEqNet=Math.round((L+E+(I-X))*100)/100; R.residual=Math.round((A-(L+E+I-X))*100)/100; R.unmappedNet=Math.round(U*100)/100;
+      R.unknown=Object.keys(R.unknown).map(function(k){ var u=R.unknown[k]; u.net=Math.round(u.net*100)/100; return u; });
+      R.ok=!R.unknown.length && !R.expUnknown.length && Math.abs(R.residual)<0.01;
+      out[ent]=R; });
+    // intercompany fee: MJS 7165 expense vs Alpha fee income, month by month
+    if(ents.indexOf("mjs")>=0 && ents.indexOf("alpha")>=0){ var mm={};
+      txns.forEach(function(t){ if(t.type==="expense" && (t.entity||"mjs")==="mjs"){ var c=acctCodeByNameEnt("mjs", t.category||t.name); var a=c&&entChart("mjs")[c]; if(a && isIntercoAcct(a)){ var k=(t.date||"").slice(0,7); (mm[k]=mm[k]||{mjs:0, alpha:0}).mjs+=(+t.amount||0); } } });
+      (load("alphaperf_journals_mjs",[])||[]).forEach(function(j){ (j.lines||[]).forEach(function(l){ var a=entChart("mjs")[String(l.acct)]; if(a && a.type==="Expense" && isIntercoAcct(a)){ var k=(j.date||"").slice(0,7); (mm[k]=mm[k]||{mjs:0, alpha:0}).mjs+=(+l.dr||0)-(+l.cr||0); } }); });
+      (load("alphaperf_journals_alpha",[])||[]).forEach(function(j){ var fee=/management|advertising fee|consulting fee/i.test(j.memo||""); (j.lines||[]).forEach(function(l){ var a=entChart("alpha")[String(l.acct)]; if(a && a.type==="Income" && (isIntercoAcct(a) || fee)){ var k=(j.date||"").slice(0,7); (mm[k]=mm[k]||{mjs:0, alpha:0}).alpha+=(+l.cr||0)-(+l.dr||0); } }); });
+      txns.forEach(function(t){ if(t.type==="sale" || (t.entity||"mjs")!=="alpha") return; });
+      out.interco=Object.keys(mm).sort().map(function(k){ return {month:k, mjs:Math.round(mm[k].mjs*100)/100, alpha:Math.round(mm[k].alpha*100)/100}; }).filter(function(r){ return Math.abs(r.mjs-r.alpha)>0.01; });
+    }
+    return out; }
+  window.__booksCheck=booksCheck;
+  // one fee, both legs, one pair id (MJS expense on its 7165 account; Alpha journal Dr cash Cr its fee income account)
+  window.__postIntercoFee=function(date, amount, opts){ opts=opts||{};
+    var mC=Object.keys(entChart("mjs")).filter(function(c){ var a=entChart("mjs")[c]; return a.type==="Expense" && isIntercoAcct(a); })[0];
+    var aC=opts.alphaAcct || Object.keys(entChart("alpha")).filter(function(c){ var a=entChart("alpha")[c]; return a.type==="Income" && isIntercoAcct(a); })[0];
+    if(!mC || !aC) return {ok:false, reason:"missing "+(!mC?"MJS fee expense account":"Alpha fee income account (e.g. 4165 Management Fee Income)")};
+    var amt=Math.round((+amount||0)*100)/100; if(!(amt>0) || !/^\d{4}-\d{2}-\d{2}$/.test(date||"")) return {ok:false, reason:"date and amount needed"};
+    var lines=[{acct:"1000",dr:amt,cr:0},{acct:aC,dr:0,cr:amt}], bad=journalAcctProblems("alpha", lines); if(bad.length) return {ok:false, reason:journalRejectMsg("alpha", bad)};
+    var pair="ic"+date.replace(/-/g,"")+"-"+Math.random().toString(36).slice(2,7), memo=opts.memo||"Management fee, MJS Medical Wellness to Alpha";
+    txns.push({id:txId(), date:date, type:"expense", name:memo, category:entChart("mjs")[mC].name, amount:amt, entity:"mjs", icPair:pair, source:"interco", location:sharedSite().id, locSrc:"entered"});
+    var js=load("alphaperf_journals_alpha",[])||[]; js.push({id:"je"+Date.now().toString(36)+Math.random().toString(36).slice(2,4), date:date, memo:memo, icPair:pair, lines:lines}); store.set("alphaperf_journals_alpha", JSON.stringify(js));
+    if(!isCombined() && acctEntity==="alpha") journals=js;
+    saveTxns(); if(window.__recordWrite){ try{ window.__recordWrite("alphaperf_journals_alpha"); }catch(e){} } if(typeof schedulePush==="function") schedulePush();
+    if(window.__hipAudit) window.__hipAudit("interco_fee_posted", date+" $"+money(amt)+" "+pair);
+    return {ok:true, pair:pair}; };
+  function renderBooksCheck(){
+    var el=$("fsCheck"); if(!el) return; var ents=isCombined()?["mjs","alpha"]:[acctEntity], r=booksCheck(isCombined()?["mjs","alpha"]:[acctEntity]), html="";
+    ents.forEach(function(ent){ var R=r[ent], nm=ENT_FULL[ent]||ent, items=[];
+      R.unknown.forEach(function(u){ items.push('<div class="bk-bad">Account <b>'+esc(u.code)+'</b> is used by '+u.lines+' journal line'+(u.lines===1?'':'s')+' (net $'+money(u.net)+') but is not in the chart. These lines were not counted.</div>'); });
+      if(R.expUnknown.length){ var s=R.expUnknown.reduce(function(a,x){ return a+x.amount; },0); items.push('<div class="bk-bad">'+R.expUnknown.length+' expense record'+(R.expUnknown.length===1?'':'s')+' ($'+money(s)+') name an account that is not in the chart: '+esc(Array.from(new Set(R.expUnknown.map(function(x){ return x.category; }))).slice(0,6).join(", "))+'.</div>'); }
+      R.negAssets.forEach(function(a){ items.push('<div class="bk-warn">'+esc(a.code+" "+a.name)+' is an asset with a credit balance ($'+money(a.bal)+'). Check the sign of the journals that touch it.</div>'); });
+      items.push(Math.abs(R.residual)<0.01?'<div class="bk-ok">✓ Balances: assets $'+money(R.assets)+' = liabilities + equity + net income $'+money(R.liabEqNet)+'</div>':'<div class="bk-bad">Does not balance: assets $'+money(R.assets)+' vs liabilities + equity + net income $'+money(R.liabEqNet)+'. Off by $'+money(R.residual)+'.</div>');
+      html+='<div class="bk-ent"><div class="bk-h">'+esc(nm)+'</div>'+items.join("")+'</div>'; });
+    if(r.interco && r.interco.length) html+='<div class="bk-ent"><div class="bk-h">Intercompany fee</div>'+r.interco.map(function(m){ return '<div class="bk-warn">'+esc(m.month)+': MJS expense $'+money(m.mjs)+', Alpha income $'+money(m.alpha)+'. One side is missing or different.</div>'; }).join("")+'</div>';
+    el.innerHTML=html; }
   function renderStatements(){
     $("fsPeriodLbl").textContent=posPeriodLabel();
 
@@ -8619,7 +8688,9 @@ window.startClinicApp = function(){
       '<div class="fs-gap"></div><div class="fs-head">Liabilities</div>'+(liabs.length?liabs.map(bsRow).join(""):'<div class="fs-none">None</div>')+fsRow("Total liabilities", totL, {bold:true, top:true})+
       '<div class="fs-gap"></div><div class="fs-head">Equity</div>'+eqAccts.map(bsRow).join("")+fsRow("Retained earnings (net income)", netInc, {sub:true})+fsRow("Total equity", totEq, {bold:true, top:true})+
       '<div class="fs-gap"></div>'+fsRow("Liabilities + equity", totL+totEq, {bold:true})+
-      '<div class="fs-note">'+(Math.abs(totA-(totL+totEq))<0.01?"✓ Balanced — assets = liabilities + equity. ":"")+'Balances derive from the general ledger. Set opening balances with a journal entry.</div>';
+      (function(){ var uk=Object.keys(acctUnknownBal).filter(function(k){ return Math.abs(acctUnknownBal[k])>0.004; }); return uk.length?'<div class="fs-gap"></div><div class="fs-head" style="color:var(--red)">Not in the chart of accounts (not counted above)</div>'+uk.map(function(k){ return fsRow(k, acctUnknownBal[k], {sub:true}); }).join(""):''; })()+
+      (Math.abs(totA-(totL+totEq))<0.01?'<div class="fs-note">\u2713 Balanced: assets = liabilities + equity. Balances derive from the general ledger.</div>':'<div class="fs-note" style="color:var(--red);font-weight:700">Does not balance: assets minus (liabilities + equity) is $'+money(totA-(totL+totEq))+'. See the books check below.</div>');
+    try{ renderBooksCheck(); }catch(e){ console.error(e); }
 
     // A/R aging summary
     renderAR();
@@ -9381,6 +9452,7 @@ window.startClinicApp = function(){
     var dr=JEL.reduce(function(s,l){return s+(+l.dr||0);},0), cr=JEL.reduce(function(s,l){return s+(+l.cr||0);},0);
     if(Math.abs(dr-cr)>0.01){ toast("Debits must equal credits"); return; }
     if(dr===0){ toast("Enter at least one amount"); return; }
+    var _bad=journalAcctProblems(acctEntity, JEL); if(_bad.length){ toast(journalRejectMsg(acctEntity, _bad)); return; }
     journals.push({ id:"je"+Date.now().toString(36)+Math.random().toString(36).slice(2,4), date:$("jeDate").value||todayISO(), memo:($("jeMemo").value||"").trim()||"Journal entry", location:($("jeLoc")&&$("jeLoc").value)||sharedSite().id, locSrc:"entered", lines:JEL.filter(function(l){return (+l.dr||0)||(+l.cr||0);}).map(function(l){return {acct:l.acct,dr:+l.dr||0,cr:+l.cr||0};}) });
     saveJournals(); closeJournal(); renderGL(); toast("Entry posted");
   }
@@ -9435,7 +9507,9 @@ window.startClinicApp = function(){
     if(_rt.cat===nm && /syring|needle|sharps|alcohol (prep )?pad/i.test(note) && !/medical supplies/i.test(nm) && (acctEntity==="mjs"||acctEntity==="alpha")){ _rt={cat:supAcctName(acctEntity), review:false}; toast("Needles/syringes: posted to "+_rt.cat); }
     if(_rt.cat!==nm) toast((_rt.review?"Looks like a pharmacy: posted to ":"Pharmacy vendor: posted to ")+_rt.cat+(_rt.review?" (flagged for review)":""));
     else if(acctEntity==="mjs" && /medical supplies/i.test(_rt.cat||"")) toast("Saved to MJS. Note: medical supplies are now bought by Alpha; switch to Alpha if this one was.");
-    txns.push({ id:txId(), date:$("posExpDate").value||todayISO(), type:"expense", name:note||_rt.cat, category:_rt.cat, amount:amt, note:note, entity:acctEntity, location:($("posExpLoc")&&$("posExpLoc").value)||sharedSite().id, locSrc:"entered", medReview:_rt.review?true:undefined });
+    var _pw=($("posExpPaid")&&$("posExpPaid").value)||"bank";
+    txns.push({ id:txId(), date:$("posExpDate").value||todayISO(), type:"expense", name:note||_rt.cat, category:_rt.cat, amount:amt, note:note, entity:acctEntity, location:($("posExpLoc")&&$("posExpLoc").value)||sharedSite().id, locSrc:"entered", medReview:_rt.review?true:undefined,
+      paidWith:_pw==="safe"?"cash":(_pw==="bank"?"bank":"card"), paidFrom:_pw==="safe"?"safe":undefined, fundAcct:(_pw!=="bank"&&_pw!=="safe")?_pw:undefined });
     saveTxns();
     $("posExpAmt").value=""; $("posExpNote").value="";
     renderAccounting("expenses"); toast("Expense added");
@@ -11510,6 +11584,11 @@ window.startClinicApp = function(){
   try{ dedupeRegProducts(); }catch(e){}
   try{ alphaChartToQB(); }catch(e){ console.error("[alpha chart]", e); }
   try{ needleHeadMigrate(); }catch(e){ console.error("[needle heads]", e); }
+  // Alpha's business credit card (QuickBooks: Business Credit Card 5691) as a liability, so card-paid expenses can credit it
+  try{ (function(){ if(settings.alphaCardV) return; var A=load("alphaperf_accounts_alpha",null); if(!A||!A.length||!load("alphaperf_txns",null)) return;
+    if(!A.some(function(a){ return a.type==="Liability" && /card/i.test(a.name||""); })){ var code=["2100","2110","2120","2150"].filter(function(c){ return !A.some(function(a){ return a.code===c; }); })[0];
+      if(code){ A.push({id:code, code:code, name:"Business Credit Card 5691", type:"Liability"}); store.set("alphaperf_accounts_alpha", JSON.stringify(A)); if(acctEntity==="alpha"){ try{ loadEntity("alpha"); }catch(e){} } } }
+    settings.alphaCardV="2026-12-12"; saveSettings(); })(); }catch(e){ console.error("[alpha card]", e); }
   try{ (function(){ if(settings.alpha4000V) return; var A=load("alphaperf_accounts_alpha",null); if(!A||!A.length||!load("alphaperf_txns",null)) return;
     if(!A.some(function(a){ return a.code==="4000"; })){ A.push({id:"4000", code:"4000", name:"Income per QuickBooks (alignment)", type:"Income"}); store.set("alphaperf_accounts_alpha", JSON.stringify(A)); if(acctEntity==="alpha"){ try{ loadEntity("alpha"); }catch(e){} } }
     settings.alpha4000V="2026-11-30"; saveSettings(); })(); }catch(e){ console.error("[alpha 4000]", e); }
