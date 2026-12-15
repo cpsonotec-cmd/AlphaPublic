@@ -512,6 +512,7 @@
   .email-skip{color:var(--muted)}
   .email-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
   .contacted-meta{color:#7C3AED!important;font-weight:600}
+  .act.act-confirm{background:#FEF3C7;color:#92400E}
   body.role-accountant #settingsBtn{display:none!important}
   body.role-accountant .side-nav > .nav-link:not([data-view=fhome]):not([data-view=expenses]):not([data-view=cash]):not([data-view=gl]):not([data-view=coa]):not([data-view=freports]){display:none!important}
   .dp-box{background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:12px}.dp-what{font-size:17px;font-weight:800;margin-bottom:4px}.dp-why{font-size:14px}.dp-line{display:flex;gap:10px;align-items:center;font-size:14px}.dp-line span{flex:1}
@@ -9981,9 +9982,16 @@ window.startClinicApp = function(){
   function findPatient(id){ for(var i=0;i<patients.length;i++) if(patients[i].id===id) return patients[i]; return null; }
 
   function seenToday(p){ var ls=lastSeenDate(p); if(!ls) return false; var t=new Date(); t.setHours(0,0,0,0); return daysBetween(t, parseISO(ls))===0; }
+  // Came in, never bought (15 Dec 2026): at least one visit and no paid sale ever. Includes inactive clients and leads,
+  // since most of them have already been moved there; shown newest visit first as a follow-up list.
+  var _nbIdx=null, _nbAt=0;
+  function noBuyIndex(){ if(_nbIdx && Date.now()-_nbAt<1500) return _nbIdx; var paid={}; txns.forEach(function(t){ if(t.type==="sale" && t.clientId && (+t.total||0)>0.004) paid[t.clientId]=1; }); _nbIdx=paid; _nbAt=Date.now(); return paid; }
+  function neverBought(p){ return !!(p && (p.visitLog||[]).some(function(v){ return v && v.date; }) && !noBuyIndex()[p.id]); }
+  function firstSeen(p){ return (p.visitLog||[]).map(function(v){ return v.date||""; }).filter(Boolean).sort()[0]||""; }
   function pCounts(){
-    var c={all:patients.length, lead:0, consult:0, bloodwork:0, treatment:0, lapsed:0, due:0, notx:0, inactive:0, today:0, reengage:0, cold:0, cunpaid:0, pending:0};
+    var c={all:patients.length, nobuy:0, lead:0, consult:0, bloodwork:0, treatment:0, lapsed:0, due:0, notx:0, inactive:0, today:0, reengage:0, cold:0, cunpaid:0, pending:0};
     patients.forEach(function(p){
+      if(neverBought(p)) c.nobuy++;
       if(p.active===false){ c.inactive++; return; }
       if(isColdLead(p)){ c.cold++; return; }
       c[pStage(p)]++;
@@ -10030,7 +10038,7 @@ window.startClinicApp = function(){
   }
   function renderPatientChips(){
     var c=pCounts();
-    var defs=[["all","All",c.all],["today","Seen today",c.today],["reengage","Not seen 60d+",c.reengage],["due","Follow-up",c.due],["pending","Pending response",c.pending],["cunpaid","Consult unpaid",c.cunpaid],["lead","New lead",c.lead],["consult","Consult",c.consult],
+    var defs=[["all","All",c.all],["today","Seen today",c.today],["reengage","Not seen 60d+",c.reengage],["due","Follow-up",c.due],["pending","Pending response",c.pending],["cunpaid","Consult unpaid",c.cunpaid],["nobuy","Came in, never bought",c.nobuy],["lead","New lead",c.lead],["consult","Consult",c.consult],
       ["bloodwork","Blood work",c.bloodwork],["treatment","On treatment",c.treatment],["lapsed","No recent activity",c.lapsed],["notx","Not on treatment",c.notx],["cold","Inactive lead",c.cold],["inactive","Inactive",c.inactive]];
     $("pChips").innerHTML=defs.map(function(d){
       return '<button class="chip'+(pFilter===d[0]?" on":"")+((d[0]==="due"||d[0]==="cunpaid")&&d[2]>0?" chip-due":"")+'" data-pfilter="'+d[0]+'">'+d[1]+
@@ -10047,6 +10055,7 @@ window.startClinicApp = function(){
       var inactive = p.active===false;
       if(pFilter==="inactive") return inactive;
       if(pFilter==="all") return true;
+      if(pFilter==="nobuy") return neverBought(p);
       if(inactive) return false;
       if(pFilter==="cold") return isColdLead(p);
       if(isColdLead(p)) return false;
@@ -10059,6 +10068,7 @@ window.startClinicApp = function(){
       return pStage(p)===pFilter;
     });
     arr.sort(function(a,b){
+      if(pFilter==="nobuy" && pSortBy!=="reachold" && pSortBy!=="reachnew" && pSortBy!=="name"){ var la=lastSeenDate(a)||"", lb=lastSeenDate(b)||""; return lb.localeCompare(la) || a.name.localeCompare(b.name); }
       if(pSortBy==="reachold" || pSortBy==="reachnew"){ var ra=a.lastContact||"", rb=b.lastContact||""; if(!ra!==!rb) return ra?-1:1; return (pSortBy==="reachold"?ra.localeCompare(rb):rb.localeCompare(ra)) || a.name.localeCompare(b.name); }
       if(pSortBy==="name") return a.name.localeCompare(b.name);
       if(pSortBy==="treatment") return ((a.treatments&&a.treatments[0])||"~").localeCompare((b.treatments&&b.treatments[0])||"~") || a.name.localeCompare(b.name);
@@ -10136,6 +10146,8 @@ window.startClinicApp = function(){
           (_cold
             ? '<button class="act cold-act" data-prestore="'+p.id+'" title="Move back to active follow-up" aria-label="Restore to follow-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>'
             : '<button class="act cold-act" data-pcold="'+p.id+'" title="No response: move to Inactive lead" aria-label="No response, move to Inactive lead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg></button>')+
+          '<button class="act" data-ptexted="'+p.id+'" title="Texted today: log it in one tap" aria-label="Texted today">'+
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg></button>'+
           '<button class="act" data-pcontact="'+p.id+'" title="Log contact (call, text or email)" aria-label="Log contact">'+
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.13.96.36 1.9.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0122 16.92z"/></svg></button>'+
           '<button class="act" data-pedit="'+p.id+'" title="Edit" aria-label="Edit client">'+
@@ -10171,6 +10183,12 @@ window.startClinicApp = function(){
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-pcontact]"),function(b){
       b.onclick=function(e){ e.stopPropagation(); openContactMenu(b, b.getAttribute("data-pcontact")); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ptexted]"),function(b){
+      b.onclick=function(e){ e.stopPropagation(); var id=b.getAttribute("data-ptexted"), p=findPatient(id); if(!p) return;
+        var dup=(p.contactLog||[]).some(function(c){ return c.date===todayISO() && /text/i.test(c.method||""); });
+        if(dup && !b.__confirm){ b.__confirm=true; b.classList.add("act-confirm"); b.title="Already texted today: tap again to log another"; toast(p.name.split(" ")[0]+" was already texted today. Tap again to log another."); setTimeout(function(){ b.__confirm=false; b.classList.remove("act-confirm"); },4000); return; }
+        logContact(id, "Text", ""); };
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-pedit]"),function(b){
       b.onclick=function(){ openEditClient(b.getAttribute("data-pedit")); };
