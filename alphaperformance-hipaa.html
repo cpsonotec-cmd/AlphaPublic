@@ -512,6 +512,8 @@
   .email-skip{color:var(--muted)}
   .email-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
   .contacted-meta{color:#7C3AED!important;font-weight:600}
+  body.role-accountant #settingsBtn{display:none!important}
+  body.role-accountant .side-nav > .nav-link:not([data-view=fhome]):not([data-view=expenses]):not([data-view=cash]):not([data-view=gl]):not([data-view=coa]):not([data-view=freports]){display:none!important}
   .dp-box{background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:12px}.dp-what{font-size:17px;font-weight:800;margin-bottom:4px}.dp-why{font-size:14px}.dp-line{display:flex;gap:10px;align-items:center;font-size:14px}.dp-line span{flex:1}
   .bk-ent{margin-bottom:10px}.bk-h{font-weight:800;font-size:13px;margin-bottom:4px}.bk-bad,.bk-warn,.bk-ok{font-size:13px;padding:6px 9px;border-radius:8px;margin-bottom:4px}.bk-bad{background:#FEF2F2;color:#991B1B}.bk-warn{background:#FFFBEB;color:#92400E}.bk-ok{background:#F0FDF4;color:#166534}
   .p-inact-banner{align-items:center;gap:10px;background:#F3F4F6;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:14px;font-size:14px;font-weight:600}.p-inact-banner span{flex:1}
@@ -6060,6 +6062,7 @@ window.startClinicApp = function(){
   };
   var ACCT_VIEWS={fhome:1,expenses:1,gl:1,coa:1,freports:1,cash:1};
   function switchView(v){
+    if(window.__roleAllowed && !window.__roleAllowed(v)) v="fhome";   // accountant: accounting screens only
     activeView=v;
     if(v==="members"||v==="reports"||ACCT_VIEWS[v]){ try{ runMembershipBilling(); }catch(e){} }
     $("membersView").style.display = v==="members" ? "block" : "none";
@@ -13158,9 +13161,18 @@ window.startClinicApp = function(){
 
   /* ---------- role gates ---------- */
   function isAdmin(){ return curUser && curUser.role==="Admin"; }
+  // Accountant (15 Dec 2026): the accounting screens only (Home summary, Expenses, Cash & deposits, General ledger,
+  // Chart of accounts, Reports). No register, clients, items, ordering, promotions or other clinical screens.
+  var ACCOUNTANT_VIEWS={fhome:1, expenses:1, cash:1, gl:1, coa:1, freports:1};
+  function isAccountant(){ return !!(curUser && curUser.role==="Accountant"); }
+  window.__roleAllowed=function(v){ return !isAccountant() || !!ACCOUNTANT_VIEWS[v]; };
+  window.__isAccountant=isAccountant;
   function applyRoleGates(){
-    var hide=!isAdmin();
+    var hide=!(isAdmin() || isAccountant());
     ["acctHead","acctItems","acctLock","acctLockNow"].forEach(function(id){ var el=$(id); if(el) el.style.display=hide?"none":""; });
+    document.body.classList.toggle("role-accountant", isAccountant());
+    Array.prototype.forEach.call(document.querySelectorAll(".nav-link[data-view]"),function(a){ var v=a.getAttribute("data-view"); if(isAccountant() && !ACCOUNTANT_VIEWS[v]) a.style.display="none"; else if(a.style.display==="none" && isAccountant()===false && a.getAttribute("data-role-hidden")) a.style.display=""; if(isAccountant() && !ACCOUNTANT_VIEWS[v]) a.setAttribute("data-role-hidden","1"); });
+    if(isAccountant()){ try{ var acc=$("acctItems"); if(acc) acc.style.display=""; var f=document.querySelector('.nav-link[data-view="fhome"]'); if(f) setTimeout(function(){ f.click(); },0); }catch(e){} }
   }
   function wireNavAudit(){
     Array.prototype.forEach.call(document.querySelectorAll(".nav-link"),function(a){
@@ -13268,7 +13280,7 @@ window.startClinicApp = function(){
       '<div class="hipaud-wrap"><table class="hipaud"><thead><tr><th>When</th><th>Action</th><th>User</th><th>Record</th></tr></thead><tbody>'+(rows||'<tr><td colspan="4" style="padding:20px;text-align:center;color:#5B6472">No events.</td></tr>')+'</tbody></table></div></div>';
   }
   function viewTeam(){
-    return '<div class="hipsec"><h4>Team &amp; roles</h4><div class="hiphint" style="margin-bottom:12px">Each person signs in with a unique account. Give the least access needed. Admin: full access incl. accounting &amp; this console. Provider / Front desk: clinical screens, no accounting.</div>'+
+    return '<div class="hipsec"><h4>Team &amp; roles</h4><div class="hiphint" style="margin-bottom:12px">Each person signs in with a unique account. Give the least access needed. Admin: full access incl. accounting &amp; this console. Provider / Front desk: clinical screens, no accounting. Accountant: accounting screens only (Home summary, Expenses, Cash, General ledger, Chart of accounts, Reports); no register, clients or items.</div>'+
       '<button class="hipbtn sm" id="hipAddUser" style="margin-bottom:12px">+ Add staff member</button>'+
       accounts.filter(function(a){ return !a.removedAt; }).map(function(a){ var ini=(a.name.trim()[0]||"?").toUpperCase();
         return '<div class="hipuser"><div class="hipav">'+escp(ini)+'</div><div class="bd"><div class="t">'+escp(a.name)+(a.email===curUser.email?' <span class="hipbadge2 n">you</span>':'')+'</div><div class="d">'+escp(a.email)+'</div></div><span class="hipbadge2 '+(a.role==="Admin"?"bad":a.role==="Provider"?"good":"n")+'">'+escp(a.role)+'</span>'+(a.email===curUser.email?'':'<button class="hipbtn ghost sm" data-e="'+escp(a.email)+'" style="margin-left:8px">Role</button><button class="hipbtn ghost sm" data-reset="'+escp(a.email)+'" style="margin-left:6px">Reset</button><button class="hipbtn ghost sm" data-rm="'+escp(a.email)+'" style="margin-left:6px;color:#B42318">Remove</button>')+'</div>'; }).join("")+
@@ -13321,7 +13333,7 @@ window.startClinicApp = function(){
     modal('<div class="hiph">Add staff member</div><div class="hipsub">Set a temporary password; they change it at first sign-in. Keep this device open until they finish.</div>'+
       '<div class="hipfld"><label>Full name</label><input id="hauName"></div>'+
       '<div class="hipfld"><label>Work email</label><input id="hauEmail" type="email"></div>'+
-      '<div class="hipfld"><label>Role</label><select id="hauRole"><option>Provider</option><option>Front desk</option><option>Admin</option></select></div>'+
+      '<div class="hipfld"><label>Role</label><select id="hauRole"><option>Provider</option><option>Front desk</option><option>Accountant</option><option>Admin</option></select></div>'+
       '<div class="hipfld"><label>Temporary password</label><input id="hauPass" type="text" placeholder="At least 12 characters"></div>'+
       '<div style="display:flex;gap:9px"><button class="hipbtn ghost sm" id="hauCancel">Cancel</button><button class="hipbtn" id="hauGo">Add member</button></div><div class="hiperr" id="hauErr"></div>');
     $("hauCancel").onclick=function(){ closeModal(); openConsole("team"); };
@@ -13360,7 +13372,7 @@ window.startClinicApp = function(){
   function openRole(email){
     var a=findAcct(email); if(!a) return;
     modal('<div class="hiph">Change role</div><div class="hipsub">'+escp(a.name)+' \u00b7 '+escp(a.email)+'</div>'+
-      '<div class="hipfld"><label>Role</label><select id="hroRole"><option'+(a.role==="Admin"?" selected":"")+'>Admin</option><option'+(a.role==="Provider"?" selected":"")+'>Provider</option><option'+(a.role==="Front desk"?" selected":"")+'>Front desk</option></select></div>'+
+      '<div class="hipfld"><label>Role</label><select id="hroRole"><option'+(a.role==="Admin"?" selected":"")+'>Admin</option><option'+(a.role==="Provider"?" selected":"")+'>Provider</option><option'+(a.role==="Front desk"?" selected":"")+'>Front desk</option><option'+(a.role==="Accountant"?" selected":"")+'>Accountant</option></select></div>'+
       '<div style="display:flex;gap:9px"><button class="hipbtn ghost sm" id="hroCancel">Cancel</button><button class="hipbtn" id="hroGo">Save role</button></div>');
     $("hroCancel").onclick=function(){ closeModal(); openConsole("team"); };
     $("hroGo").onclick=function(){ var nr=$("hroRole").value; if(nr!==a.role){ a.role=nr; saveAccounts(); audit("user_role_changed",a.email+" \u2192 "+nr); } closeModal(); openConsole("team"); toast("Role updated"); };
