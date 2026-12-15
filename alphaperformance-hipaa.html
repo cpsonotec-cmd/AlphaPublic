@@ -512,6 +512,7 @@
   .email-skip{color:var(--muted)}
   .email-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
   .contacted-meta{color:#7C3AED!important;font-weight:600}
+  .dp-box{background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:12px}.dp-what{font-size:17px;font-weight:800;margin-bottom:4px}.dp-why{font-size:14px}.dp-line{display:flex;gap:10px;align-items:center;font-size:14px}.dp-line span{flex:1}
   .bk-ent{margin-bottom:10px}.bk-h{font-weight:800;font-size:13px;margin-bottom:4px}.bk-bad,.bk-warn,.bk-ok{font-size:13px;padding:6px 9px;border-radius:8px;margin-bottom:4px}.bk-bad{background:#FEF2F2;color:#991B1B}.bk-warn{background:#FFFBEB;color:#92400E}.bk-ok{background:#F0FDF4;color:#166534}
   .p-inact-banner{align-items:center;gap:10px;background:#F3F4F6;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:14px;font-size:14px;font-weight:600}.p-inact-banner span{flex:1}
   .cl-alert-text{background:#FEF3C7;border:1px solid #F59E0B;border-radius:10px;padding:12px;font-size:16px;font-weight:600;margin-bottom:8px}.cl-alert-bar{align-items:center;gap:10px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}.cl-alert-bar.pend{background:#FEF3C7;border-color:#F59E0B}.cl-alert-bar span:first-child{flex:1}.cl-alert-ok{color:var(--good-deep);font-size:12px;font-weight:700}.alert-field textarea{border-color:#F59E0B}.alert-meta{font-size:12px;color:var(--muted);margin-top:4px}
@@ -2398,6 +2399,7 @@
       <div class="alert-meta" id="pAlertMeta"></div>
       <button type="button" class="ghost-add" id="pAlertClear" style="display:none">Clear alert</button>
     </div>
+    <div class="field" id="pDiscFileRow" style="display:none"><label>Discount on file</label><div class="dp-line"><span id="pDiscFile"></span><button type="button" class="ghost-add" id="pDiscFileEdit">Edit</button></div></div>
     <div class="field" style="margin-top:16px">
       <label for="pNotes">Notes <span class="opt">· optional</span></label>
       <textarea id="pNotes" placeholder="Labs, dosing, follow-ups…"></textarea>
@@ -4612,10 +4614,11 @@ window.startClinicApp = function(){
   function clientCreditTotal(clientId){ return Math.round(creditsFor(clientId).reduce(function(a,c){ return a+creditBalance(c); },0)*100)/100; }
   function renderCredits(){
     var el=$("creditsPage"); if(!el) return;
-    var tabs='<div class="gc-chips ba-tabs">'+[["credits","Credits"],["bill","Bill later accounts"],["receipts","Receipts & statements"]].map(function(x){ return '<button type="button" data-crtab="'+x[0]+'" class="'+(crTab===x[0]?'on':'')+'">'+x[1]+'</button>'; }).join("")+'</div>';
+    var tabs='<div class="gc-chips ba-tabs">'+[["credits","Credits"],["bill","Bill later accounts"],["receipts","Receipts & statements"],["discounts","Discounts"]].map(function(x){ return '<button type="button" data-crtab="'+x[0]+'" class="'+(crTab===x[0]?'on':'')+'">'+x[1]+'</button>'; }).join("")+'</div>';
     function wireTabs(){ Array.prototype.forEach.call(el.querySelectorAll("[data-crtab]"),function(b){ b.onclick=function(){ crTab=b.getAttribute("data-crtab"); renderCredits(); }; }); }
     if(crTab==="bill"){ renderBillAccts(el, tabs); wireTabs(); return; }
     if(crTab==="receipts"){ renderReceiptsTab(el, tabs); wireTabs(); return; }
+    if(crTab==="discounts"){ renderDiscountsTab(el, tabs); wireTabs(); return; }
     var q=crQ.trim().toLowerCase();
     var list=credits.slice().sort(function(a,b){ return (b.issued||"").localeCompare(a.issued||"") || (b.at||"").localeCompare(a.at||""); }).filter(function(c){
       var bal=creditBalance(c), st=c.voided?"void":(bal>0.004?"open":"used");
@@ -7685,6 +7688,101 @@ window.startClinicApp = function(){
     posCart=[]; setPosClient("");
     fillPosSelects(); renderCart();
   }
+  // ---------- Discount reasons (15 Dec 2026) ----------
+  // Every discount rung at the register needs a reason (promotions and bill later account rates already carry theirs).
+  // The reason, the discount and who gave it can be saved to the client; next time the client is picked the register asks
+  // "apply as last time?". Clients who were given discounts with no reason on file are listed in Client accounts > Discounts.
+  var DISC_REASONS=["Military / veteran","First responder","Employee / staff","Family & friends","Senior","Membership benefit","Referral reward","Price match","Courtesy (one time)","Manager approved","Other"];
+  var posDiscReason=null, posDiscFromProfile=false;
+  function discReasons(){ return (Array.isArray(settings.discountReasons)&&settings.discountReasons.length)?settings.discountReasons:DISC_REASONS; }
+  // the discount staff typed in, leaving out promotions, account rates and items that cannot be discounted
+  function manualDiscount(){ if(posDiscMode==="item") return Math.round(posCart.reduce(function(s,l){ return s+((l.promo||l.baDisc)?0:lineDisc(l)); },0)*100)/100;
+    var sub=posCart.reduce(function(s,l){return s+l.retail*l.qty;},0), pct=discountByName($("posDiscount").value), amt=Math.max(0, parseFloat($("posDiscountAmt").value)||0);
+    return Math.round((sub*pct/100+Math.min(amt, sub))*100)/100; }
+  function discPattern(){ if(posDiscMode==="item"){ var m={}; posCart.forEach(function(l){ if(l.promo||l.baDisc) return; if((+l.discPct||0)>0 || (+l.discAmt||0)>0) m[l.name]={pct:+l.discPct||0, amt:Math.round((+l.discAmt||0)/(l.qty||1)*100)/100}; }); return {mode:"item", items:m}; }
+    return {mode:"order", name:$("posDiscount").value||"", pct:discountByName($("posDiscount").value), amt:Math.max(0, parseFloat($("posDiscountAmt").value)||0)}; }
+  function discPatternText(d){ if(!d) return ""; if(d.mode==="item"){ var ks=Object.keys(d.items||{}); return ks.length?ks.slice(0,4).map(function(k){ var x=d.items[k]; return k+" "+(x.pct?x.pct+"%":"")+(x.amt?(x.pct?" + ":"")+"$"+money(x.amt):"")+" off"; }).join(", ")+(ks.length>4?" …":""):"per item"; }
+    return (d.pct?d.pct+"% off the order"+(d.name?" ("+d.name+")":""):"")+(d.amt?(d.pct?" + ":"")+"$"+money(d.amt)+" off":""); }
+  function applyDiscPattern(d){ if(!d) return;
+    if(d.mode==="item"){ if(posPromo){ toast("Remove the promotion first"); return; } posDiscMode="item"; setDiscMode("item"); posDiscFromProfile=true; renderCart(); return; }
+    if(posDiscMode!=="order") setDiscMode("order");
+    var sel=$("posDiscount"); if(d.name && Array.prototype.some.call(sel.options,function(o){ return o.value===d.name; })) sel.value=d.name;
+    else if(d.pct){ var m=discounts.filter(function(x){ return +x.percent===+d.pct; })[0]; if(m) sel.value=m.name; }
+    $("posDiscountAmt").value=d.amt?(+d.amt).toFixed(2):""; posDiscFromProfile=true; renderCart(); }
+  // per-item pattern from the client's file: fill matching lines as they are added
+  function applyProfileItems(){ if(!posDiscFromProfile || posDiscMode!=="item") return; var p=findPatient(posClientId), d=p&&p.discountProfile&&p.discountProfile.pattern; if(!d || d.mode!=="item") return;
+    posCart.forEach(function(l){ var x=(d.items||{})[l.name]; if(!x || l.promo || l.baDisc || l.gcSell || lineNoDisc(l) || l.dpSet) return; l.discPct=x.pct||0; l.discAmt=Math.round((x.amt||0)*(l.qty||1)*100)/100; l.dpSet=true; }); }
+  function showDiscProfile(p){ var dp=p&&p.discountProfile; if(!dp || !dp.pattern) return;
+    gcModalShow("Discount on file for "+p.name,
+      '<div class="dp-box"><div class="dp-what">'+esc(discPatternText(dp.pattern))+'</div><div class="dp-why">Reason: <b>'+esc(dp.reason)+'</b>'+(dp.detail?' · '+esc(dp.detail):'')+'</div><div class="gc-hint">Set '+esc(fmtDate(new Date(dp.setAt)))+(dp.ini?' by '+esc(dp.ini):'')+(dp.uses?' · used '+dp.uses+' time'+(dp.uses===1?'':'s'):'')+'</div></div>'+
+      '<p style="margin:10px 0 0">Apply the same discount as last time?</p>',
+      '<button class="btn-ghost" id="dpNo" type="button">No</button><button class="btn-primary" id="dpYes" type="button">Yes, apply it</button>');
+    $("dpNo").onclick=function(){ posDiscFromProfile=false; gcModalClose(); };
+    $("dpYes").onclick=function(){ gcModalClose(); applyDiscPattern(dp.pattern); posDiscReason={reason:dp.reason, detail:dp.detail||"", ini:dp.ini||"", fromFile:true, save:true}; toast("Discount on file applied"); }; }
+  function askDiscReason(p, disc, then){
+    var cur=p&&p.discountProfile;
+    gcModalShow("Reason for the discount",
+      '<div class="gc-hint">This sale has $'+money(disc)+' off. Every discount needs a reason.</div>'+
+      '<div class="pos-field"><label>Reason</label><select id="drR"><option value="">Choose a reason…</option>'+discReasons().map(function(r){ return '<option'+(cur&&cur.reason===r?' selected':'')+'>'+esc(r)+'</option>'; }).join("")+'</select></div>'+
+      '<div class="pos-field"><label>Details <span class="opt">(required for Other and Manager approved)</span></label><input type="text" id="drD" maxlength="80" placeholder="e.g. NYPD, approved by Dr. Sileo" value="'+esc(cur&&cur.detail||"")+'"></div>'+
+      '<div class="pos-field"><label>Your initials</label><input type="text" id="drI" maxlength="4" placeholder="e.g. CP" style="text-transform:uppercase"></div>'+
+      (p?'<label class="gc-xfer-check" style="margin-left:0"><input type="checkbox" id="drSave" checked> Save to '+esc(p.name.split(" ")[0])+'’s file and offer it next time</label>':'')+
+      '<div class="sub-err" id="drErr"></div>',
+      '<button class="btn-ghost" id="drCancel" type="button">Back</button><button class="btn-primary" id="drGo" type="button">Continue</button>');
+    $("drCancel").onclick=gcModalClose;
+    $("drGo").onclick=function(){ var r=$("drR").value, d=($("drD").value||"").trim(), ini=($("drI").value||"").trim().toUpperCase();
+      if(!r){ $("drErr").textContent="Choose a reason."; return; }
+      if((r==="Other"||r==="Manager approved") && d.length<3){ $("drErr").textContent="Add the details for “"+r+"”."; $("drD").focus(); return; }
+      if(!/^[A-Z]{2,4}$/.test(ini)){ $("drErr").textContent="Enter your initials."; return; }
+      posDiscReason={reason:r, detail:d, ini:ini, save:!!($("drSave") && $("drSave").checked)}; gcModalClose(); then(); };
+    setTimeout(function(){ try{ $("drR").focus(); }catch(e){} },60); }
+  // after the sale: keep the reason on the client, with this sale's discount as the pattern to offer next time
+  function saveDiscProfile(p, pat, rs){ if(!p || !rs || !rs.save) return; var prev=p.discountProfile, now=new Date().toISOString();
+    p.discountProfile={pattern:pat, reason:rs.reason, detail:rs.detail||"", ini:rs.ini||(prev&&prev.ini)||"", by:window.__curEmail?window.__curEmail():"", setAt:(prev && prev.reason===rs.reason && rs.fromFile)?prev.setAt:now, uses:((prev&&prev.uses)||0)+1, lastUsed:now};
+    p.discountLog=(p.discountLog||[]).concat([{at:now, reason:rs.reason, detail:rs.detail||"", ini:rs.ini||"", pattern:pat}]).slice(-30); }
+  // Client accounts > Discounts: who got discounts, and whether a reason is on file
+  var drRange="12m";
+  function saleDiscTotal(t){ var g=(t.items||[]).reduce(function(a,l){ return a+(+l.retail||0)*(+l.qty||1); },0)||(+t.subtotal||0); return Math.round(Math.max(+t.discountAmt||0, g-(+t.total||0))*100)/100; }
+  function renderDiscountsTab(el, tabs){
+    var from=(function(){ var d=new Date(); if(drRange==="3m") d.setMonth(d.getMonth()-3); else if(drRange==="12m") d.setFullYear(d.getFullYear()-1); else return ""; return isoFrom(d); })();
+    var by={};
+    txns.forEach(function(t){ if(t.type!=="sale" || !t.clientId || (from && t.date<from)) return; var d=saleDiscTotal(t); if(d<=0.004) return;
+      if(t.promoId || t.promoName) return; if(t.billAcct) return;
+      var r=by[t.clientId]||(by[t.clientId]={n:0, disc:0, last:"", reasons:{}}); r.n++; r.disc+=d; if(t.date>r.last) r.last=t.date; if(t.discountReason) r.reasons[t.discountReason]=1; });
+    var rows=Object.keys(by).map(function(id){ var p=findPatient(id); return {id:id, p:p, r:by[id], file:p&&p.discountProfile}; }).filter(function(x){ return x.p; })
+      .sort(function(a,b){ return (!!a.file)-(!!b.file) || b.r.disc-a.r.disc; });
+    var none=rows.filter(function(x){ return !x.file; }).length, totNone=rows.filter(function(x){ return !x.file; }).reduce(function(s,x){ return s+x.r.disc; },0);
+    el.innerHTML=tabs+'<div class="rep-card"><div class="inv-statgrid"><div class="inv-stat"><div class="inv-stat-val" style="color:'+(none?'var(--red)':'var(--good-deep)')+'">'+none+'</div><div class="inv-stat-lbl">Clients with discounts and no reason on file</div></div>'+
+      '<div class="inv-stat"><div class="inv-stat-val">$'+money(totNone)+'</div><div class="inv-stat-lbl">Discounts given to them</div></div><div class="inv-stat"><div class="inv-stat-val">'+rows.length+'</div><div class="inv-stat-lbl">Clients given discounts</div></div></div>'+
+      '<div class="gc-chips">'+[["3m","Last 3 months"],["12m","Last 12 months"],["all","All time"]].map(function(x){ return '<button type="button" data-drr="'+x[0]+'" class="'+(drRange===x[0]?'on':'')+'">'+x[1]+'</button>'; }).join("")+'</div></div>'+
+      '<div class="rep-card">'+(rows.length?rows.map(function(x){ return '<div class="gc-row" data-drp="'+esc(x.id)+'"><div class="gc-r-main"><div class="gc-r-num">'+esc(x.p.name)+' '+(x.file?'<span class="gc-chip gc-open">'+esc(x.file.reason)+'</span>':'<span class="gc-chip gc-void">No reason on file</span>')+'</div>'+
+        '<div class="gc-r-sub">'+x.r.n+' discounted sale'+(x.r.n===1?'':'s')+' · last '+esc(fmtDate(parseISO(x.r.last)))+(x.file?' · '+esc(discPatternText(x.file.pattern)):'')+'</div></div><div class="gc-r-amt"><b>$'+money(x.r.disc)+'</b><button type="button" class="ba-chg-edit" data-drset="'+esc(x.id)+'">'+(x.file?'Edit':'Set reason')+'</button></div></div>'; }).join(""):'<div class="pos-cart-empty">No discounted sales in this period.</div>')+'</div>';
+    Array.prototype.forEach.call(el.querySelectorAll("[data-drr]"),function(b){ b.onclick=function(){ drRange=b.getAttribute("data-drr"); renderCredits(); }; });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-drset]"),function(b){ b.onclick=function(e){ e.stopPropagation(); openDiscProfileEdit(b.getAttribute("data-drset")); }; });
+  }
+  // set or change a client's discount on file by hand (for the clients who already get one)
+  function openDiscProfileEdit(cid){ var p=findPatient(cid); if(!p) return; var dp=p.discountProfile||null, pat=dp&&dp.pattern&&dp.pattern.mode==="order"?dp.pattern:null;
+    var last=txns.filter(function(t){ return t.type==="sale" && t.clientId===cid && saleDiscTotal(t)>0.004 && !t.promoName && !t.billAcct; }).sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); })[0];
+    var lastPct=last && +last.subtotal>0 ? Math.round(saleDiscTotal(last)/(+last.subtotal)*1000)/10 : 0;
+    gcModalShow("Discount on file · "+p.name,
+      (last?'<div class="gc-hint">Last discounted sale '+esc(fmtDate(parseISO(last.date)))+': $'+money(saleDiscTotal(last))+' off $'+money(last.subtotal)+' ('+lastPct+'%)'+(last.discountReason?' · '+esc(last.discountReason):'')+'</div>':'')+
+      '<div class="gc-row2"><div class="pos-field"><label>Discount % (whole order)</label><input type="number" id="dpPct" min="0" max="100" step="0.5" value="'+(pat?pat.pct:(lastPct||""))+'"></div><div class="pos-field"><label>Reason</label><select id="dpR"><option value="">Choose…</option>'+discReasons().map(function(r){ return '<option'+(dp&&dp.reason===r?' selected':'')+'>'+esc(r)+'</option>'; }).join("")+'</select></div></div>'+
+      '<div class="pos-field"><label>Details</label><input type="text" id="dpD" maxlength="80" value="'+esc(dp&&dp.detail||"")+'"></div>'+
+      '<div class="pos-field"><label>Your initials</label><input type="text" id="dpI" maxlength="4" style="text-transform:uppercase"></div><div class="sub-err" id="dpErr"></div>',
+      (dp?'<button class="btn-ghost" id="dpDel" type="button">Remove discount</button>':'')+'<button class="btn-ghost" id="dpCancel" type="button">Cancel</button><button class="btn-primary" id="dpSave" type="button">Save</button>');
+    $("dpCancel").onclick=gcModalClose;
+    if($("dpDel")) $("dpDel").onclick=function(){ var ini=($("dpI").value||"").trim().toUpperCase(); if(!/^[A-Z]{2,4}$/.test(ini)){ $("dpErr").textContent="Enter your initials to remove it."; return; }
+      p.discountLog=(p.discountLog||[]).concat([{at:new Date().toISOString(), removed:true, reason:dp.reason, ini:ini}]).slice(-30); delete p.discountProfile; savePatients();
+      if(window.__hipAudit) window.__hipAudit("discount_profile_removed", p.id+" "+ini); gcModalClose(); renderCredits(); toast("Discount removed"); };
+    $("dpSave").onclick=function(){ var pc=+$("dpPct").value, r=$("dpR").value, d=($("dpD").value||"").trim(), ini=($("dpI").value||"").trim().toUpperCase();
+      if(!(pc>0 && pc<=100)){ $("dpErr").textContent="Enter the discount %."; return; } if(!r){ $("dpErr").textContent="Choose a reason."; return; }
+      if((r==="Other"||r==="Manager approved") && d.length<3){ $("dpErr").textContent="Add the details."; return; } if(!/^[A-Z]{2,4}$/.test(ini)){ $("dpErr").textContent="Enter your initials."; return; }
+      var m=discounts.filter(function(x){ return +x.percent===pc; })[0];
+      var now=new Date().toISOString(); p.discountProfile={pattern:{mode:"order", name:m?m.name:"", pct:pc, amt:0}, reason:r, detail:d, ini:ini, by:window.__curEmail?window.__curEmail():"", setAt:now, uses:(dp&&dp.uses)||0};
+      p.discountLog=(p.discountLog||[]).concat([{at:now, reason:r, detail:d, ini:ini, pct:pc, byHand:true}]).slice(-30); savePatients();
+      if(window.__hipAudit) window.__hipAudit("discount_profile_set", p.id+" "+pc+"% "+r+" "+ini);
+      gcModalClose(); renderCredits(); toast(p.name+": "+pc+"% on file ("+r+")"); if(!m) toast("Note: there is no saved discount of "+pc+"%; add it under Settings > Discounts so the register can apply it"); };
+  }
   // ---------- Register alert on a client (1 Dec 2026) ----------
   // p.alertNote={text, at, by}. Shown when the client is picked in the register; a sale cannot be completed until it is
   // acknowledged for that sale. Every acknowledgement and clear is logged (p.alertLog and the access log).
@@ -7732,7 +7830,7 @@ window.startClinicApp = function(){
     if($("caOpen")) $("caOpen").onclick=function(){ showClientAlert(p); }; }
   function setPosClient(id){
     var _newClient=(id||"")!==posClientId;
-    if(_newClient){ posConsultWaive=null; posSubCharge=null; posCreditSkip=false; posBill=null; posAlertAck=""; }
+    if(_newClient){ posConsultWaive=null; posSubCharge=null; posCreditSkip=false; posBill=null; posAlertAck=""; posDiscReason=null; posDiscFromProfile=false; }
     if(posPromo && posPromo.clientId!==(id||"")){ posPromo=null; promoClearLines(); if($("posPromoCard")) $("posPromoCard").checked=false; setTimeout(function(){ renderCart(); },0); if(id) toast("Promotion removed because the client changed"); }
     posClientId=id||"";
     var p=id?findPatient(id):null;
@@ -7749,7 +7847,8 @@ window.startClinicApp = function(){
     renderPosVisit(p);
     try{ renderConsultAlert(); }catch(e){}
     if(typeof renderCart==="function") renderCart();
-    try{ renderClientAlertBar(); if(p && alertPending(p) && _newClient) showClientAlert(p); }catch(e){ console.error(e); }
+    try{ renderClientAlertBar();
+      if(p && _newClient){ if(alertPending(p)) showClientAlert(p, function(){ if(p.discountProfile) showDiscProfile(p); }); else if(p.discountProfile) showDiscProfile(p); } }catch(e){ console.error(e); }
   }
   var posVisitTreats={};
   // ---- referral source capture in the register ----
@@ -8099,6 +8198,7 @@ window.startClinicApp = function(){
     if(posPromo) promoReapply();
     try{ enforceNoDisc(); }catch(e){ console.error(e); }
     try{ baApplyCart(); }catch(e){ console.error(e); }
+    try{ applyProfileItems(); }catch(e){ console.error(e); }
     var perItem = posDiscMode==="item";
     var _hasPkg = cartHasPkg();
     if(_hasPkg && !posPkgOverride){ posCart.forEach(function(l){ l.discPct=0; l.discAmt=0; }); if($("posDiscount")) $("posDiscount").value=""; if($("posDiscountAmt")) $("posDiscountAmt").value=""; }
@@ -8337,6 +8437,8 @@ window.startClinicApp = function(){
       posCart.forEach(function(l){ l.discPct=0; l.discAmt=0; }); $("posDiscount").value=""; $("posDiscountAmt").value="";
     }
     try{ if(enforceNoDisc()) renderCart(); }catch(e){}
+    var _md=manualDiscount(), _dpat=_md>0.004?discPattern():null;
+    if(_md>0.004 && !posDiscReason){ askDiscReason(p, _md, function(){ completeSale(opts); }); return; }
     var saleDate = (p && $("posVisitDate") && $("posVisitDate").value) ? $("posVisitDate").value : todayISO();
     var perItemDisc = posDiscMode==="item";
     var sub=posCart.reduce(function(s,l){return s+l.retail*l.qty;},0);
@@ -8434,6 +8536,7 @@ window.startClinicApp = function(){
         items:g.items.slice(), subtotal:g.sub, discountName:dn, discountPct:pct, discountAmt:eDisc, total:eTotal, cost:g.cost, profit:eTotal-g.cost,
         payment:paySummary, payments:ePayments, arAmount:eAr, source:"pos", entity:e, saleGroup:saleGroup,
         billAcct:_ba?_ba.id:undefined, billAcctName:_ba?_ba.name:undefined, billDiscPct:_ba?baPct(_ba):undefined,
+        discountReason:(_md>0.004&&posDiscReason)?posDiscReason.reason:undefined, discountReasonDetail:(_md>0.004&&posDiscReason&&posDiscReason.detail)?posDiscReason.detail:undefined, discountBy:(_md>0.004&&posDiscReason)?posDiscReason.ini:undefined, discountFromFile:(_md>0.004&&posDiscReason&&posDiscReason.fromFile)?true:undefined,
         gcAmount:eGcAmt>0?eGcAmt:undefined, gcParts:eGcParts.length?eGcParts:undefined, gcId:eGcParts.length?eGcParts[0].id:undefined, gcNum:eGcParts.length?eGcParts.map(function(x){ return x.num; }).join(" + "):undefined,
         gcSell:gcSellAmt>0?true:undefined, gcSellAmt:gcSellAmt>0?gcSellAmt:undefined,
         promoId:promoRec?promoRec.pr.id:undefined, promoName:promoRec?promoRec.pr.name:undefined,
@@ -8514,6 +8617,9 @@ window.startClinicApp = function(){
     if(window.__hipAudit) window.__hipAudit("sale", p?p.id:"walk-in");
     decrementInventoryForSale(posCart);
     posPromo=null; posPkgDeclined={}; posPkgOverride=null; posConsultWaive=null; posSubCharge=null; posNoDiscOvr=null; posCreditSkip=false; if($("posPromoCard")) $("posPromoCard").checked=false; if($("posPromoSel")) $("posPromoSel").value="";
+    try{ if(p && _md>0.004 && posDiscReason && posDiscReason.save){ saveDiscProfile(p, _dpat, posDiscReason); savePatients(); } }catch(e){ console.error(e); }
+    if(window.__hipAudit && _md>0.004 && posDiscReason) window.__hipAudit("discount_given", (p?p.id:"walk-in")+" $"+money(_md)+" "+posDiscReason.reason+" "+(posDiscReason.ini||""));
+    posDiscReason=null; posDiscFromProfile=false;
     posCart=[]; posGC=null; if($("posGcNum")) $("posGcNum").value=""; $("posDiscount").value=""; $("posDiscountAmt").value=""; if(posSplitActive) toggleSplit(false); if(posDiscMode==="item") setDiscMode("order"); setPosClient(""); renderCart();
     if(p) renderAll();
     try{ if(window.__syncCommit) window.__syncCommit("sale"); }catch(e){}   // push on commit; the sale is already saved locally either way
@@ -10373,7 +10479,7 @@ window.startClinicApp = function(){
     $("pDeleteBtn").style.display="none";
     $("pName").value=""; $("pPhone").value=""; $("pEmail").value="";
     if($("pContactHist")) $("pContactHist").innerHTML="";
-    try{ fillAlertField(null); }catch(e){}
+    try{ fillAlertField(null); if($("pDiscFileRow")) $("pDiscFileRow").style.display="none"; }catch(e){}
     $("pConsult").value=""; if($("pLastContact")) $("pLastContact").value=""; if($("pLastContactMethod")) $("pLastContactMethod").value=""; if($("pContactOutcome")){ $("pContactOutcome").value=""; $("pApptDate").value=""; $("pApptDate").style.display="none"; } if($("pColdLead")){ $("pColdLead").checked=false; $("pColdReason").value="No response"; $("pColdReason").style.display="none"; } $("pNotes").value="";
     $("pSex").value=""; $("pDob").value="";
     fillRefSourceSelect(""); $("pRefBy").value=""; $("pRefDetail").value=""; fillRefByList(null); $("pRefSource").onchange=onRefSourceChange; syncRefFields();
@@ -10403,6 +10509,9 @@ window.startClinicApp = function(){
     $("pConsult").value=p.consultDate||""; if($("pLastContact")) $("pLastContact").value=p.lastContact||""; if($("pLastContactMethod")) $("pLastContactMethod").value=p.lastContactMethod||""; if($("pContactOutcome")){ $("pContactOutcome").value=p.contactOutcome||""; $("pApptDate").value=p.apptDate||""; $("pApptDate").style.display=p.contactOutcome==="appt"?"":"none"; } if($("pColdLead")){ var _ic=isColdLead(p); $("pColdLead").checked=_ic; $("pColdReason").value=p.coldReason||"No response"; $("pColdReason").style.display=_ic?"block":"none"; } $("pNotes").value=p.notes||"";
     try{ renderContactHist(p); }catch(e){}
     try{ fillAlertField(p); }catch(e){}
+    try{ var _dr=$("pDiscFileRow"); if(_dr){ var _dp=p.discountProfile; _dr.style.display="";
+      $("pDiscFile").textContent=_dp?(discPatternText(_dp.pattern)+" \u00b7 "+_dp.reason+(_dp.detail?" ("+_dp.detail+")":"")):"None";
+      $("pDiscFileEdit").textContent=_dp?"Edit":"Set"; $("pDiscFileEdit").onclick=function(){ openDiscProfileEdit(p.id); }; } }catch(e){}
     $("pSex").value=p.sex||""; $("pDob").value=p.dob||"";
     fillRefSourceSelect(p.refSource||""); $("pRefBy").value=p.refByName||""; $("pRefDetail").value=p.refDetail||""; fillRefByList(id); $("pRefSource").onchange=onRefSourceChange; syncRefFields();
     fillLocationSelect(p.location||"");
