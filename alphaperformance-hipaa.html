@@ -512,6 +512,7 @@
   .email-skip{color:var(--muted)}
   .email-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
   .contacted-meta{color:#7C3AED!important;font-weight:600}
+  #acctLock,#acctLockNow,#acctLockIc{display:none!important}
   .act.act-confirm{background:#FEF3C7;color:#92400E}
   body.role-accountant #settingsBtn{display:none!important}
   body.role-accountant .side-nav > .nav-link:not([data-view=fhome]):not([data-view=expenses]):not([data-view=cash]):not([data-view=gl]):not([data-view=coa]):not([data-view=freports]){display:none!important}
@@ -2520,6 +2521,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       Add referral source
     </button>
+    <div id="booksPassSection" style="display:none">
     <div class="settings-label">Accounting passcode</div>
     <p style="font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.45">Require a passcode to open the Accounting section (Expenses, General Ledger, Chart of Accounts, Reports). The rest of the app — Clients, Memberships, Register — stays open. <span id="booksLockState" style="font-weight:600"></span></p>
     <div class="pos-add-row" style="margin-bottom:8px">
@@ -2527,6 +2529,7 @@
       <button type="button" class="vc-add" id="setBooksPassBtn">Set</button>
     </div>
     <button type="button" class="btn-ghost" id="setBooksPassClear" style="display:none;width:100%;justify-content:center">Remove passcode</button>
+    </div>
 
     <div class="settings-label">Backup &amp; restore</div>
     <p style="font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.45">Download a full backup of everything (clients, memberships, treatments, pricing, settings) as a file, or restore from one. With cloud sync on, your data already loads on any device you sign into — this is an extra safety net.</p>
@@ -6913,7 +6916,8 @@ window.startClinicApp = function(){
   var booksLock = load("alphaperf_bookslock", {hash:""});
   var booksUnlocked = false;
   function saveBooksLock(){ store.set("alphaperf_bookslock", JSON.stringify(booksLock)); if(typeof schedulePush==="function") schedulePush(); }
-  function booksLockOn(){ return !!(booksLock && booksLock.hash); }
+  // 15 Dec 2026: the separate accounting passcode is retired (roles now decide who sees accounting); never locks.
+  function booksLockOn(){ return false; }
   function hashPass(s){ var h=5381; s=""+s; for(var i=0;i<s.length;i++){ h=((h<<5)+h)+s.charCodeAt(i); h=h&h; } return "h"+(h>>>0).toString(36); }
 
   function discountByName(nm){ if(!nm) return 0; var d=discounts.filter(function(x){return x.name===nm;})[0]; return d?(+d.percent||0):0; }
@@ -13187,7 +13191,8 @@ window.startClinicApp = function(){
   window.__isAccountant=isAccountant;
   function applyRoleGates(){
     var hide=!(isAdmin() || isAccountant());
-    ["acctHead","acctItems","acctLock","acctLockNow"].forEach(function(id){ var el=$(id); if(el) el.style.display=hide?"none":""; });
+    ["acctHead","acctItems"].forEach(function(id){ var el=$(id); if(el) el.style.display=hide?"none":""; });
+    ["acctLock","acctLockNow"].forEach(function(id){ var el=$(id); if(el) el.style.display="none"; });
     document.body.classList.toggle("role-accountant", isAccountant());
     Array.prototype.forEach.call(document.querySelectorAll(".nav-link[data-view]"),function(a){ var v=a.getAttribute("data-view"); if(isAccountant() && !ACCOUNTANT_VIEWS[v]) a.style.display="none"; else if(a.style.display==="none" && isAccountant()===false && a.getAttribute("data-role-hidden")) a.style.display=""; if(isAccountant() && !ACCOUNTANT_VIEWS[v]) a.setAttribute("data-role-hidden","1"); });
     if(isAccountant()){ try{ var acc=$("acctItems"); if(acc) acc.style.display=""; var f=document.querySelector('.nav-link[data-view="fhome"]'); if(f) setTimeout(function(){ f.click(); },0); }catch(e){} }
