@@ -6887,7 +6887,7 @@ window.startClinicApp = function(){
         var ee=t.entity||"mjs";
         if(!both && ee!==acctEntity) return;
         var code=acctCodeByNameEnt(ee, t.category||t.name)||acctCodeOnChart(ee, t.account)||acctCodeByName(t.category||t.name)||"5900";
-        entries.push({tid:t.id,date:t.date,ref:"EXP",memo:(t.name||t.category||"Expense")+(t.paidFrom==="safe"?" (cash from safe)":""),lines:[{acct:code,dr:t.amount||0,cr:0},{acct:expFundAcct(t),dr:0,cr:t.amount||0}],ent:ee});
+        entries.push({tid:t.id,qbAdj:!!t.qbDelta,date:t.date,ref:"EXP",memo:(t.name||t.category||"Expense")+(t.paidFrom==="safe"?" (cash from safe)":""),lines:[{acct:code,dr:t.amount||0,cr:0},{acct:expFundAcct(t),dr:0,cr:t.amount||0}],ent:ee});
       }
     }
     // promotional/donated certificates post nothing at issue (they become a discount when redeemed).
@@ -6899,7 +6899,8 @@ window.startClinicApp = function(){
         entries.push({loc:_shLoc,date:r.date,ref:"GCC",memo:"Gift certificate "+c.num+" balance paid in cash",lines:[{acct:"2250",dr:+r.amount||0,cr:0},{acct:(_cf2 && (r.date||"")>=_cf2?"1005":"1000"),dr:0,cr:+r.amount||0}],ent:ce}); });
     });
     var jsrc = both ? (load("alphaperf_journals_mjs",[])||[]).map(function(j){ return {j:j,e:"mjs"}; }).concat((load("alphaperf_journals_alpha",[])||[]).map(function(j){ return {j:j,e:"alpha"}; })) : (journals||[]).map(function(j){ return {j:j,e:acctEntity}; });
-    jsrc.forEach(function(x){ var j=x.j; entries.push({loc:j.location||_shLoc,ent:x.e,date:j.date,ref:"JE",memo:j.memo,je:j.id,lines:(j.lines||[]).map(function(l){return {acct:l.acct,dr:+l.dr||0,cr:+l.cr||0};})}); });
+    jsrc.forEach(function(x){ var j=x.j; entries.push({loc:j.location||_shLoc,ent:x.e,date:j.date,ref:"JE",memo:j.memo,je:j.id,qbAdj:isQbAdjJournal(j),lines:(j.lines||[]).map(function(l){return {acct:l.acct,dr:+l.dr||0,cr:+l.cr||0};})}); });
+    if(window.__hideOpenAdj){ var _ym=openMonthYM(); entries=entries.filter(function(e){ return !(e.qbAdj && (e.date||"").slice(0,7)===_ym); }); }
     return entries.sort(function(a,b){return (a.date||"").localeCompare(b.date||"");});
   }
   var acctUnknownBal={};
@@ -9123,7 +9124,32 @@ window.startClinicApp = function(){
       '<div class="hc-sub" style="margin-top:4px">Last 6 months</div><div class="hm-table-wrap">'+trend+'</div>'+
       (locs.length>1?'<div class="hc-sub" style="margin-top:10px">By location (allocated by each location’s share of revenue, since these are bought centrally)</div><div class="hm-table-wrap">'+byLoc+'</div>':'')+'</div>';
   }
+  // QuickBooks adjustments in the open month (15 Dec 2026). A reconcile posts month-to-date income alignment and year-to-date
+  // expense true-ups dated the day it runs, so the current month (and that day) showed a whole year's correction as this
+  // month's business. On the Home Summary they are left out for the current month unless ticked; closed months keep them.
+  function isQbAdjJournal(j){ return !!j && (j.kind==="revenue-align" || /^Aligns .* income to QuickBooks/.test(j.memo||"")); }
+  function openMonthYM(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
+  var hsQbAdj=false; try{ hsQbAdj=localStorage.getItem("alphaperf_hs_qbadj")==="1"; }catch(e){}
+  function openAdjSummary(range){
+    var ym=openMonthYM(), inc=0, exp=0, n=0, comb=isCombined();
+    buildLedger().forEach(function(e){ if(!e.qbAdj || (e.date||"").slice(0,7)!==ym || !inRangeR(e.date, range)) return; n++;
+      e.lines.forEach(function(l){ var a=acctOf(e,l.acct); if(!a) return; if(a.type==="Income") inc+=(l.cr-l.dr); else if(a.type==="Expense") exp+=(l.dr-l.cr); }); });
+    return {n:n, inc:Math.round(inc*100)/100, exp:Math.round(exp*100)/100};
+  }
   function renderHomeSummary(){
+    var adj={n:0}; try{ adj=openAdjSummary(posRange()); }catch(e){}
+    window.__hideOpenAdj=!hsQbAdj;
+    try{ renderHomeSummaryInner(); } finally { window.__hideOpenAdj=false; }
+    if(adj.n && $("homeGrid")){
+      var fmt=function(v){ return (v<0?"−$":"$")+money(Math.abs(v)); };
+      var box=document.createElement("div"); box.className="home-card home-wide"; box.id="homeQbAdj";
+      box.innerHTML='<label class="hs-excl"><input type="checkbox" id="hsQbAdj"'+(hsQbAdj?' checked':'')+'> Include this month\u2019s QuickBooks adjustments</label>'+
+        '<div class="hs-notes"><div>'+(hsQbAdj?'Included':'<b>Left out</b>')+': '+adj.n+' QuickBooks reconcile adjustment'+(adj.n===1?'':'s')+' dated this month (income '+fmt(adj.inc)+', expenses '+fmt(adj.exp)+'). They correct the month and year to date to match QuickBooks, so they are not this period\u2019s register activity. Closed months always include them; the General Ledger and Reports always show them.</div></div>';
+      $("homeGrid").insertBefore(box, $("homeGrid").firstChild);
+      $("hsQbAdj").onchange=function(){ hsQbAdj=this.checked; try{ localStorage.setItem("alphaperf_hs_qbadj", hsQbAdj?"1":"0"); }catch(e){} renderHomeSummary(); };
+    }
+  }
+  function renderHomeSummaryInner(){
     var range=posRange(), lbl=posPeriodLabel();
     var cur=plForRange(range);
     var pr=priorRange(range), prior=pr?plForRange(pr):{income:0,expenses:0,net:0,expBy:{},icExp:0};
