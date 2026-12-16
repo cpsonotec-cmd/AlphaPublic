@@ -1435,6 +1435,10 @@
   .visit-del:hover{background:var(--red-soft);color:var(--red)}
   .visit-del svg{width:13px;height:13px}
   .visit-empty{font-size:13px;color:var(--faint);padding:4px 2px}
+.dcl-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}.dcl-bar label{font-size:13px;display:flex;gap:6px;align-items:center}.dcl-sp{flex:1}
+.dcl-table td,.dcl-table th{white-space:nowrap;font-size:12px}.dcl-ids{max-width:220px;white-space:normal!important;word-break:break-all;font-size:11px!important;color:var(--muted,#666)}
+.dcl-tot td{font-weight:600;border-top:2px solid var(--line,#ddd)}.dcl-ok td{color:var(--good-deep,#2a7);font-size:12px}.dcl-bad td{color:var(--red,#c33);font-weight:600;font-size:12px;background:rgba(220,50,50,.08)}
+.dcl-flag-ok{color:var(--good-deep,#2a7);font-weight:600;margin:6px 0 10px}.dcl-flag-bad{color:#fff;background:var(--red,#c33);padding:8px 10px;border-radius:8px;font-weight:600;margin:6px 0 10px}.dcl-h4{margin:14px 0 6px;font-size:14px}
 </style>
 <style id="hipStyles">
   #hipGate{position:fixed;inset:0;z-index:9000;background:linear-gradient(160deg,#0E1420,#182233);display:none;align-items:center;justify-content:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top));overflow:auto}
@@ -2077,6 +2081,7 @@
         <button class="btn-ghost" id="fsExcelBtn">Export Excel</button>
         <button class="btn-ghost" id="fsPdfBtn">Export PDF</button>
       </div>
+      <div class="rep-card"><h3 class="rep-h">Daily Cash &amp; Card Log <span class="rep-sub">what was collected each day, by tender, company and location (read-only)</span></h3><div id="dclCard"></div></div>
       <div class="rep-card"><h3 class="rep-h">Profit &amp; Loss <span class="rep-sub" id="fsPeriodLbl"></span></h3><div id="fsIncome"></div></div>
       <div class="rep-card"><h3 class="rep-h">Balance sheet <span class="rep-sub">as of today</span></h3><div id="fsBalance"></div></div>
       <div class="rep-card"><h3 class="rep-h">Books check <span class="rep-sub">accounts missing from the chart, balance, intercompany fee</span></h3><div id="fsCheck"></div></div>
@@ -8773,7 +8778,140 @@ window.startClinicApp = function(){
       html+='<div class="bk-ent"><div class="bk-h">'+esc(nm)+'</div>'+items.join("")+'</div>'; });
     if(r.interco && r.interco.length) html+='<div class="bk-ent"><div class="bk-h">Intercompany fee</div>'+r.interco.map(function(m){ return '<div class="bk-warn">'+esc(m.month)+': MJS expense $'+money(m.mjs)+', Alpha income $'+money(m.alpha)+'. One side is missing or different.</div>'; }).join("")+'</div>';
     el.innerHTML=html; }
+  // ---------- Daily Cash & Card Log (16 Dec 2026) ----------
+  // Read-only. One row per day, company and location: what was collected, split by tender. Built straight from the sale
+  // records (their own date, company and location), never from the ledger, and it writes nothing.
+  var dclFrom=null, dclTo=null, dclEnt="both";
+  try{ var _dc=JSON.parse(localStorage.getItem("alphaperf_dcl")||"null"); if(_dc){ dclFrom=_dc.from||null; dclTo=_dc.to||null; dclEnt=_dc.ent||"both"; } }catch(e){}
+  function dclR(v){ return Math.round((+v||0)*100)/100+0; }
+  var DCL_COLS=["cash","card","acct","credit","gc","other"];
+  // which column a tender name goes in; names are taken from the sales themselves
+  function dclClass(m){ var s=String(m||"").trim();
+    if(/^cash$/i.test(s)) return "cash";
+    if(/customer credit|store credit|credit given|^credit$/i.test(s)) return "credit";
+    if(/gift/i.test(s)) return "gc";
+    if(/invoice|account|unpaid|bill later|house/i.test(s)) return "acct";
+    if(/card|visa|master|amex|discover|debit|square|stripe|apple pay|google pay|tap/i.test(s)) return "card";
+    return "other"; }
+  // one sale -> its parts by tender; the parts always add up to the sale total, so a sale is counted once
+  function dclSplit(t){
+    var total=dclR(t.total), parts=[];
+    if(total<-0.004) return {refund:total, parts:[], names:[]};
+    var gcCredit=0, gcGift=0;
+    (t.gcParts||[]).forEach(function(g){ if(g.credit) gcCredit+=(+g.amount||0); else gcGift+=(+g.amount||0); });
+    if(!t.gcParts && (+t.gcAmount||0)>0) gcGift=+t.gcAmount;
+    if(Array.isArray(t.payments) && t.payments.length){
+      t.payments.forEach(function(pm){ var a=+pm.amount||0; if(Math.abs(a)<0.004) return;
+        if(/^gift certificate$/i.test(pm.method||"") && (gcCredit+gcGift)>0.004){ var cr=Math.min(a, gcCredit); if(cr>0.004) parts.push({name:"Customer credit", col:"credit", amt:cr}); if(a-cr>0.004) parts.push({name:"Gift certificate", col:"gc", amt:a-cr}); }
+        else parts.push({name:pm.method||"Unspecified", col:dclClass(pm.method), amt:a}); });
+    } else {
+      if(gcCredit>0.004) parts.push({name:"Customer credit", col:"credit", amt:gcCredit});
+      if(gcGift>0.004) parts.push({name:"Gift certificate", col:"gc", amt:gcGift});
+      var ar=+t.arAmount||0; if(ar>0.004) parts.push({name:"Account", col:"acct", amt:ar});
+      var rest=total-gcCredit-gcGift-(ar>0.004?ar:0), m=String(t.payment||"").trim();
+      if(Math.abs(rest)>0.004){ var nm=(!m || /\+/.test(m))?"Unspecified":m.replace(/\s*\$[\d,.]+$/,""); parts.push({name:nm, col:dclClass(nm), amt:rest}); }
+    }
+    if(!parts.length && Math.abs(total)>0.004) parts.push({name:"Unspecified", col:"other", amt:total});
+    // rounding: any difference to the sale total goes on its largest part
+    var sum=parts.reduce(function(a,p){ return a+p.amt; },0), d=dclR(total-sum);
+    if(Math.abs(d)>0.004 && parts.length){ var big=parts.reduce(function(a,p){ return Math.abs(p.amt)>Math.abs(a.amt)?p:a; }); big.amt+=d; }
+    parts.forEach(function(p){ p.amt=dclR(p.amt); });
+    return {refund:0, parts:parts, names:parts.map(function(p){ return p.name; })};
+  }
+  function dclEntName(e){ return e==="alpha"?"Alpha":"MJS"; }
+  function dclLocName(l){ return l?siteName(l):"Unassigned"; }
+  function dclBuild(from, to, ent){
+    var rows={}, months={}, tenders={}, appTot={}, n=0;
+    txns.forEach(function(t){ if(t.type!=="sale" || !t.date) return; var e=t.entity||"mjs"; if(ent!=="both" && e!==ent) return;
+      if((from && t.date<from) || (to && t.date>to)) return;
+      var mk=t.date.slice(0,7)+"|"+e; appTot[mk]=dclR((appTot[mk]||0)+(+t.total||0));
+      var loc=t.location||"", k=t.date+"|"+e+"|"+loc;
+      var r=rows[k]||(rows[k]={date:t.date, company:dclEntName(e), ent:e, location:dclLocName(loc), locId:loc, cash:0, cashN:0, cashIds:[], card:0, cardN:0, acct:0, credit:0, gc:0, other:0, refunds:0, gross:0, sales:0, split:0});
+      var s=dclSplit(t), cols={}; n++; r.sales++;
+      if(s.refund){ r.refunds=dclR(r.refunds+s.refund); return; }
+      s.parts.forEach(function(p){ r[p.col]=dclR(r[p.col]+p.amt); cols[p.col]=1; var tk=p.name+"|"+p.col; tenders[tk]=(tenders[tk]||0)+1; });
+      if(cols.cash){ r.cashN++; r.cashIds.push(t.id); } if(cols.card) r.cardN++;
+      if(Object.keys(cols).length>1) r.split++;
+    });
+    var list=Object.keys(rows).map(function(k){ var r=rows[k]; r.gross=dclR(DCL_COLS.reduce(function(a,c){ return a+r[c]; },0)); return r; })
+      .sort(function(a,b){ return a.date.localeCompare(b.date) || a.company.localeCompare(b.company) || a.location.localeCompare(b.location); });
+    list.forEach(function(r){ var mk=r.date.slice(0,7)+"|"+r.ent; var m=months[mk]||(months[mk]={month:r.date.slice(0,7), company:r.company, ent:r.ent, cash:0, cashN:0, card:0, cardN:0, acct:0, credit:0, gc:0, other:0, refunds:0, gross:0, sales:0});
+      ["cash","cashN","card","cardN","acct","credit","gc","other","refunds","gross","sales"].forEach(function(c){ m[c]=dclR(m[c]+r[c]); }); });
+    var mlist=Object.keys(months).sort().map(function(k){ var m=months[k]; m.logNet=dclR(m.gross+m.refunds); m.app=appTot[k]||0; m.diff=dclR(m.logNet-m.app); m.ok=Math.abs(m.diff)<0.005; return m; });
+    Object.keys(appTot).forEach(function(k){ if(!months[k]){ var p=k.split("|"); mlist.push({month:p[0], company:dclEntName(p[1]), ent:p[1], cash:0,cashN:0,card:0,cardN:0,acct:0,credit:0,gc:0,other:0,refunds:0,gross:0,sales:0,logNet:0,app:appTot[k],diff:dclR(-appTot[k]),ok:Math.abs(appTot[k])<0.005}); } });
+    var tl=Object.keys(tenders).map(function(k){ var p=k.split("|"); return {name:p[0], column:p[1], parts:tenders[k]}; }).sort(function(a,b){ return b.parts-a.parts; });
+    return {rows:list, months:mlist, tenders:tl, sales:n};
+  }
+  // cash in the safe, per company, from the books' own Cash on Hand (Safe) account; one safe takes every location's cash
+  function dclCash(from, to, ent, log){
+    var out={}, ents=ent==="both"?["mjs","alpha"]:[ent], keep=acctEntity, led=[];
+    acctEntity="both"; try{ led=buildLedger(); } finally { acctEntity=keep; }
+    var tracked=cashFrom();
+    ents.forEach(function(e){ var open=0, days={};
+      function day(d){ return days[d]||(days[d]={date:d, company:dclEntName(e), collected:0, deposits:0, depSlips:[], overShort:0, counted:null, paidOut:0, otherSafe:0, safeMove:0, balance:0}); }
+      led.forEach(function(x){ if(x.ent!==e) return; var mv=0; x.lines.forEach(function(l){ if(String(l.acct)===CASH_SAFE) mv+=(+l.dr||0)-(+l.cr||0); }); if(Math.abs(mv)<0.0001) return;
+        if(from && x.date<from){ open+=mv; return; } if(to && x.date>to) return; day(x.date).safeMove+=mv; });
+      (load("alphaperf_journals_"+e,[])||[]).forEach(function(j){ if(!j.cashOp || (from && j.date<from) || (to && j.date>to)) return; var a=cashSafeAmt(j), d=day(j.date);
+        if(j.cashOp==="deposit"){ d.deposits+=-a; if(j.ref) d.depSlips.push(j.ref); }
+        else if(j.cashOp==="count"){ d.overShort+=a; if(j.counted!=null) d.counted=+j.counted; }
+        else if(j.cashOp==="payout") d.paidOut+=-a; else d.otherSafe+=a; });
+      txns.forEach(function(t){ if(t.type==="expense" && t.paidFrom==="safe" && (t.entity||"mjs")===e && !(from && t.date<from) && !(to && t.date>to)) day(t.date).paidOut+=(+t.amount||0); });
+      log.rows.forEach(function(r){ if(r.ent===e && r.cash) day(r.date).collected+=r.cash; });
+      var bal=open, list=Object.keys(days).sort().map(function(k){ var d=days[k]; bal+=d.safeMove; d.balance=dclR(bal); ["collected","deposits","overShort","paidOut","otherSafe","safeMove"].forEach(function(c){ d[c]=dclR(d[c]); }); d.tracked=!!(tracked && d.date>=tracked); return d; });
+      out[e]={opening:dclR(open), days:list, trackedFrom:tracked}; });
+    return out;
+  }
+  function dclRange(){ var t=todayISO(); return {from:dclFrom||t.slice(0,8)+"01", to:dclTo||t}; }
+  var dclLast=null;
+  function renderCashCardLog(){
+    var el=$("dclCard"); if(!el) return;
+    var rg=dclRange(), log=dclBuild(rg.from, rg.to, dclEnt), cash=dclCash(rg.from, rg.to, dclEnt, log); dclLast={range:rg, ent:dclEnt, log:log, cash:cash};
+    var M=function(v){ return Math.abs(v)<0.005?"–":(v<0?"−$"+money(-v):"$"+money(v)); };
+    var bad=log.months.filter(function(m){ return !m.ok; });
+    var head='<tr><th>Date</th><th>Company</th><th>Location</th><th>Cash</th><th>Cash #</th><th>Cash sale IDs</th><th>Card</th><th>Card #</th><th>Account</th><th>Credit given</th><th>Gift cert.</th><th>Other</th><th>Refunds/voids</th><th>Day gross</th></tr>';
+    var body='', byMonth={};
+    log.rows.forEach(function(r){ (byMonth[r.date.slice(0,7)+"|"+r.ent]=byMonth[r.date.slice(0,7)+"|"+r.ent]||[]).push(r); });
+    log.months.slice().sort(function(a,b){ return a.month.localeCompare(b.month)||a.company.localeCompare(b.company); }).forEach(function(m){
+      (byMonth[m.month+"|"+m.ent]||[]).forEach(function(r){ body+='<tr><td>'+esc(r.date)+'</td><td>'+r.company+'</td><td>'+esc(r.location)+'</td><td>'+M(r.cash)+'</td><td>'+(r.cashN||'–')+'</td><td class="dcl-ids">'+esc(r.cashIds.join(" "))+'</td><td>'+M(r.card)+'</td><td>'+(r.cardN||'–')+'</td><td>'+M(r.acct)+'</td><td>'+M(r.credit)+'</td><td>'+M(r.gc)+'</td><td>'+M(r.other)+'</td><td>'+M(r.refunds)+'</td><td><b>'+M(r.gross)+'</b></td></tr>'; });
+      body+='<tr class="dcl-tot"><td>'+esc(m.month)+' total</td><td>'+m.company+'</td><td>All</td><td>'+M(m.cash)+'</td><td>'+(m.cashN||'–')+'</td><td></td><td>'+M(m.card)+'</td><td>'+(m.cardN||'–')+'</td><td>'+M(m.acct)+'</td><td>'+M(m.credit)+'</td><td>'+M(m.gc)+'</td><td>'+M(m.other)+'</td><td>'+M(m.refunds)+'</td><td><b>'+M(m.gross)+'</b></td></tr>'+
+        '<tr class="'+(m.ok?'dcl-ok':'dcl-bad')+'"><td colspan="14">'+(m.ok?'✓ ':'⚠ ')+esc(m.month)+' '+m.company+': log $'+money(m.logNet)+' (gross plus refunds) vs app sales total $'+money(m.app)+(m.ok?' — matches to the cent':' — <b>differs by $'+money(m.diff)+'</b>')+'</td></tr>'; });
+    var cashHtml=Object.keys(cash).map(function(e){ var c=cash[e];
+      return '<h4 class="dcl-h4">'+dclEntName(e)+' cash in the safe'+(c.trackedFrom?' <span class="rep-sub">safe tracked from '+esc(c.trackedFrom)+'; balance at start of range '+M(c.opening)+'</span>':' <span class="rep-sub">the safe is not being tracked yet</span>')+'</h4>'+
+        (c.days.length?'<div class="hm-table-wrap"><table class="hm-table dcl-table"><thead><tr><th>Date</th><th>Cash collected</th><th>Bank deposits</th><th>Slip #</th><th>Count over (+) / short (−)</th><th>Paid out</th><th>Other safe entries</th><th>Safe balance</th></tr></thead><tbody>'+
+          c.days.map(function(d){ return '<tr><td>'+esc(d.date)+'</td><td>'+M(d.collected)+'</td><td>'+M(d.deposits)+'</td><td>'+esc(d.depSlips.join(", "))+'</td><td>'+M(d.overShort)+'</td><td>'+M(d.paidOut)+'</td><td>'+M(d.otherSafe)+'</td><td>'+(d.tracked?'<b>'+M(d.balance)+'</b>':'<span class="hs-dim">not tracked</span>')+'</td></tr>'; }).join("")+'</tbody></table></div>':'<div class="fs-none">No cash or safe activity in this range.</div>'); }).join("");
+    el.innerHTML='<div class="dcl-bar"><label>From <input type="date" id="dclFrom" value="'+esc(rg.from)+'"></label><label>To <input type="date" id="dclTo" value="'+esc(rg.to)+'"></label>'+
+      '<label>Company <select id="dclEnt"><option value="both"'+(dclEnt==="both"?" selected":"")+'>Both</option><option value="mjs"'+(dclEnt==="mjs"?" selected":"")+'>MJS</option><option value="alpha"'+(dclEnt==="alpha"?" selected":"")+'>Alpha</option></select></label>'+
+      '<span class="dcl-sp"></span><button class="btn-ghost" id="dclCsv" type="button">Export CSV</button><button class="btn-ghost" id="dclCashCsv" type="button">Cash CSV</button><button class="btn-ghost" id="dclJson" type="button">Export JSON</button></div>'+
+      '<div class="'+(bad.length?'dcl-flag-bad':'dcl-flag-ok')+'">'+(bad.length?'⚠ '+bad.length+' month'+(bad.length===1?'':'s')+' do not match the app’s sales total. See the red rows below.':'✓ Every month in this range matches the app’s sales total to the cent ('+log.sales.toLocaleString("en-US")+' sales).')+'</div>'+
+      '<div class="hm-table-wrap"><table class="hm-table dcl-table"><thead>'+head+'</thead><tbody>'+(body||'<tr><td colspan="14">No sales in this range.</td></tr>')+'</tbody></table></div>'+
+      '<div class="hs-notes"><div><b>Tender names found in these sales:</b> '+(log.tenders.map(function(x){ return esc(x.name)+' → '+({cash:"Cash",card:"Card",acct:"Account",credit:"Credit given",gc:"Gift certificate",other:"Other"})[x.column]; }).join(", ")||'none')+'.</div>'+
+      '<div>A sale paid more than one way is split by method, so its money is counted once in each column it was paid with, and it shows in both the cash and card counts. Day gross = cash + card + account + credit given + gift certificate + other. Refunds and voids are sales with a negative total and are shown on their own, outside day gross. The app’s sales total is the sum of the sale totals for that company and month.</div>'+
+      '<div>This log is read-only: it changes no sales, journals or balances.</div></div>'+
+      '<h3 class="rep-h" style="margin-top:18px">Cash, bank deposits and safe counts</h3>'+cashHtml;
+    function save(){ try{ localStorage.setItem("alphaperf_dcl", JSON.stringify({from:dclFrom, to:dclTo, ent:dclEnt})); }catch(e){} renderCashCardLog(); }
+    $("dclFrom").onchange=function(){ dclFrom=this.value||null; save(); };
+    $("dclTo").onchange=function(){ dclTo=this.value||null; save(); };
+    $("dclEnt").onchange=function(){ dclEnt=this.value; save(); };
+    $("dclCsv").onclick=function(){ dclDownload("csv"); };
+    $("dclCashCsv").onclick=function(){ dclDownload("cashcsv"); };
+    $("dclJson").onclick=function(){ dclDownload("json"); };
+  }
+  function dclRowsOut(log){ return log.rows.map(function(r){ return {date:r.date, company:r.company, location:r.location, cash_total:r.cash, cash_sale_count:r.cashN, cash_sale_ids:r.cashIds.join(" "), card_total:r.card, card_sale_count:r.cardN, account_total:r.acct, credit_given_total:r.credit, gift_certificate_total:r.gc, other_tenders_total:r.other, refunds_voids_total:r.refunds, day_gross:r.gross}; }); }
+  function dclCsvText(rows){ if(!rows.length) return ""; var cols=Object.keys(rows[0]); var q=function(v){ var s=(v==null?"":String(v)); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+    return cols.join(",")+"\n"+rows.map(function(r){ return cols.map(function(c){ return q(r[c]); }).join(","); }).join("\n")+"\n"; }
+  function dclDownload(kind){
+    if(!dclLast) return; var L=dclLast, nm="daily-cash-card-log_"+L.range.from+"_to_"+L.range.to+(L.ent==="both"?"":"_"+L.ent);
+    var cashRows=[]; Object.keys(L.cash).forEach(function(e){ L.cash[e].days.forEach(function(d){ cashRows.push({date:d.date, company:d.company, cash_collected:d.collected, bank_deposits:d.deposits, deposit_slips:d.depSlips.join(" "), count_over_short:d.overShort, paid_out:d.paidOut, other_safe_entries:d.otherSafe, safe_balance:d.tracked?d.balance:""}); }); });
+    if(kind==="csv"){ var rows=dclRowsOut(L.log); if(!rows.length){ toast("No rows to export"); return; } dlBlob(new Blob([dclCsvText(rows)],{type:"text/csv"}), nm+".csv"); }
+    else if(kind==="cashcsv"){ if(!cashRows.length){ toast("No cash rows to export"); return; } dlBlob(new Blob([dclCsvText(cashRows)],{type:"text/csv"}), nm.replace("daily-cash-card-log","daily-cash-safe")+".csv"); }
+    else dlBlob(new Blob([JSON.stringify({generated:new Date().toISOString(), from:L.range.from, to:L.range.to, company:L.ent, rows:dclRowsOut(L.log),
+      month_totals:L.log.months.map(function(m){ return {month:m.month, company:m.company, cash_total:m.cash, card_total:m.card, account_total:m.acct, credit_given_total:m.credit, gift_certificate_total:m.gc, other_tenders_total:m.other, refunds_voids_total:m.refunds, day_gross:m.gross, log_total:m.logNet, app_sales_total:m.app, difference:m.diff, matches:m.ok}; }),
+      tenders:L.log.tenders, cash:cashRows},null,2)],{type:"application/json"}), nm+".json");
+    if(window.__hipAudit) window.__hipAudit("cash_card_log_export", kind+" "+L.range.from+" to "+L.range.to);
+  }
+  window.__dclBuild=dclBuild; window.__dclSplit=dclSplit; window.__dclCash=dclCash;
   function renderStatements(){
+    try{ renderCashCardLog(); }catch(e){ console.error("[cash card log]", e); }
     $("fsPeriodLbl").textContent=posPeriodLabel();
 
     // Profit & Loss (entity-aware, from the ledger, for the selected period)
