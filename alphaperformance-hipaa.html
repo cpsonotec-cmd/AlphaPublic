@@ -7737,9 +7737,9 @@ window.startClinicApp = function(){
     var cur=p&&p.discountProfile;
     gcModalShow("Reason for the discount",
       '<div class="gc-hint">This sale has $'+money(disc)+' off. Every discount needs a reason.</div>'+
-      '<div class="pos-field"><label>Reason</label><select id="drR"><option value="">Choose a reason…</option>'+discReasons().map(function(r){ return '<option'+(cur&&cur.reason===r?' selected':'')+'>'+esc(r)+'</option>'; }).join("")+'</select></div>'+
-      '<div class="pos-field"><label>Details <span class="opt">(required for Other and Manager approved)</span></label><input type="text" id="drD" maxlength="80" placeholder="e.g. NYPD, approved by Dr. Sileo" value="'+esc(cur&&cur.detail||"")+'"></div>'+
-      '<div class="pos-field"><label>Your initials</label><input type="text" id="drI" maxlength="4" placeholder="e.g. CP" style="text-transform:uppercase"></div>'+
+      '<div class="pos-field"><label>Reason</label><select id="drR" style="width:100%;box-sizing:border-box;font-size:15px;padding:6px"><option value="">Choose a reason…</option>'+discReasons().map(function(r){ return '<option'+(cur&&cur.reason===r?' selected':'')+'>'+esc(r)+'</option>'; }).join("")+'</select></div>'+
+      '<div class="pos-field"><label>Details <span class="opt">(required for Other and Manager approved)</span></label><textarea id="drD" rows="3" maxlength="300" style="width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:8px" placeholder="e.g. NYPD, approved by Dr. Sileo">'+esc(cur&&cur.detail||"")+'</textarea></div>'+
+      '<div class="pos-field"><label>Your initials</label><input type="text" id="drI" maxlength="6" placeholder="e.g. CP" style="text-transform:uppercase;width:100%;box-sizing:border-box;font-size:15px;padding:6px"></div>'+
       (p?'<label class="gc-xfer-check" style="margin-left:0"><input type="checkbox" id="drSave" checked> Save to '+esc(p.name.split(" ")[0])+'’s file and offer it next time</label>':'')+
       '<div class="sub-err" id="drErr"></div>',
       '<button class="btn-ghost" id="drCancel" type="button">Back</button><button class="btn-primary" id="drGo" type="button">Continue</button>');
@@ -7747,7 +7747,7 @@ window.startClinicApp = function(){
     $("drGo").onclick=function(){ var r=$("drR").value, d=($("drD").value||"").trim(), ini=($("drI").value||"").trim().toUpperCase();
       if(!r){ $("drErr").textContent="Choose a reason."; return; }
       if((r==="Other"||r==="Manager approved") && d.length<3){ $("drErr").textContent="Add the details for “"+r+"”."; $("drD").focus(); return; }
-      if(!/^[A-Z]{2,4}$/.test(ini)){ $("drErr").textContent="Enter your initials."; return; }
+      if(!/^[A-Z]{2,6}$/.test(ini)){ $("drErr").textContent="Enter your initials."; return; }
       posDiscReason={reason:r, detail:d, ini:ini, save:!!($("drSave") && $("drSave").checked)}; gcModalClose(); then(); };
     setTimeout(function(){ try{ $("drR").focus(); }catch(e){} },60); }
   // after the sale: keep the reason on the client, with this sale's discount as the pattern to offer next time
@@ -7781,16 +7781,16 @@ window.startClinicApp = function(){
     gcModalShow("Discount on file · "+p.name,
       (last?'<div class="gc-hint">Last discounted sale '+esc(fmtDate(parseISO(last.date)))+': $'+money(saleDiscTotal(last))+' off $'+money(last.subtotal)+' ('+lastPct+'%)'+(last.discountReason?' · '+esc(last.discountReason):'')+'</div>':'')+
       '<div class="gc-row2"><div class="pos-field"><label>Discount % (whole order)</label><input type="number" id="dpPct" min="0" max="100" step="0.5" value="'+(pat?pat.pct:(lastPct||""))+'"></div><div class="pos-field"><label>Reason</label><select id="dpR"><option value="">Choose…</option>'+discReasons().map(function(r){ return '<option'+(dp&&dp.reason===r?' selected':'')+'>'+esc(r)+'</option>'; }).join("")+'</select></div></div>'+
-      '<div class="pos-field"><label>Details</label><input type="text" id="dpD" maxlength="80" value="'+esc(dp&&dp.detail||"")+'"></div>'+
-      '<div class="pos-field"><label>Your initials</label><input type="text" id="dpI" maxlength="4" style="text-transform:uppercase"></div><div class="sub-err" id="dpErr"></div>',
+      '<div class="pos-field"><label>Details</label><textarea id="dpD" rows="3" maxlength="300" style="width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:8px">'+esc(dp&&dp.detail||"")+'</textarea></div>'+
+      '<div class="pos-field"><label>Your initials</label><input type="text" id="dpI" maxlength="6" style="text-transform:uppercase;width:100%;box-sizing:border-box;font-size:15px;padding:6px"></div><div class="sub-err" id="dpErr"></div>',
       (dp?'<button class="btn-ghost" id="dpDel" type="button">Remove discount</button>':'')+'<button class="btn-ghost" id="dpCancel" type="button">Cancel</button><button class="btn-primary" id="dpSave" type="button">Save</button>');
     $("dpCancel").onclick=gcModalClose;
-    if($("dpDel")) $("dpDel").onclick=function(){ var ini=($("dpI").value||"").trim().toUpperCase(); if(!/^[A-Z]{2,4}$/.test(ini)){ $("dpErr").textContent="Enter your initials to remove it."; return; }
+    if($("dpDel")) $("dpDel").onclick=function(){ var ini=($("dpI").value||"").trim().toUpperCase(); if(!/^[A-Z]{2,6}$/.test(ini)){ $("dpErr").textContent="Enter your initials to remove it."; return; }
       p.discountLog=(p.discountLog||[]).concat([{at:new Date().toISOString(), removed:true, reason:dp.reason, ini:ini}]).slice(-30); delete p.discountProfile; savePatients();
       if(window.__hipAudit) window.__hipAudit("discount_profile_removed", p.id+" "+ini); gcModalClose(); renderCredits(); toast("Discount removed"); };
     $("dpSave").onclick=function(){ var pc=+$("dpPct").value, r=$("dpR").value, d=($("dpD").value||"").trim(), ini=($("dpI").value||"").trim().toUpperCase();
       if(!(pc>0 && pc<=100)){ $("dpErr").textContent="Enter the discount %."; return; } if(!r){ $("dpErr").textContent="Choose a reason."; return; }
-      if((r==="Other"||r==="Manager approved") && d.length<3){ $("dpErr").textContent="Add the details."; return; } if(!/^[A-Z]{2,4}$/.test(ini)){ $("dpErr").textContent="Enter your initials."; return; }
+      if((r==="Other"||r==="Manager approved") && d.length<3){ $("dpErr").textContent="Add the details."; return; } if(!/^[A-Z]{2,6}$/.test(ini)){ $("dpErr").textContent="Enter your initials."; return; }
       var m=discounts.filter(function(x){ return +x.percent===pc; })[0];
       var now=new Date().toISOString(); p.discountProfile={pattern:{mode:"order", name:m?m.name:"", pct:pc, amt:0}, reason:r, detail:d, ini:ini, by:window.__curEmail?window.__curEmail():"", setAt:now, uses:(dp&&dp.uses)||0};
       p.discountLog=(p.discountLog||[]).concat([{at:now, reason:r, detail:d, ini:ini, pct:pc, byHand:true}]).slice(-30); savePatients();
