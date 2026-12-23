@@ -9064,10 +9064,10 @@ window.startClinicApp = function(){
           '<td><button class="btn-ghost tc-sm" type="button" data-tcedit="'+esc(s.id)+'">Edit</button> <button class="btn-ghost tc-sm tc-del" type="button" data-tcdel="'+esc(s.id)+'">Delete</button>'+(s.approved?'':' <button class="btn-ghost tc-sm" type="button" data-tcok="'+esc(s.id)+'">Approve</button>')+'</td></tr>'; }).join(""):''); }).join("");
     var costHtml='';
     if(sup){
-      if(!rates) costHtml='<div class="tc-wage"><b>Wages and labor cost</b> (only you can see these). '+(window.__wages&&window.__wages.exists()?'Enter your wage passcode to see them.':'Set a wage passcode to start entering hourly wages.')+' <input type="password" id="tcWageCode" autocomplete="off" placeholder="Wage passcode'+(window.__wages&&window.__wages.exists()?'':' (8+ characters)')+'"> <button class="btn-ghost tc-sm" id="tcWageGo" type="button">'+(window.__wages&&window.__wages.exists()?'Open':'Set passcode')+'</button><div class="sub-err" id="tcWageErr"></div></div>';
+      if(!rates) costHtml='<div class="tc-wage"><b>Wages and labor cost</b> (only you can see these). '+(window.__wages&&window.__wages.exists()?'Enter your wage passcode to see them.':'Set a wage passcode to start entering hourly wages.')+' <input type="password" id="tcWageCode" autocomplete="off" placeholder="Wage passcode'+(window.__wages&&window.__wages.exists()?'':' (8+ characters)')+'">'+(window.__wages&&window.__wages.exists()?'':' <input type="password" id="tcWageCode2" autocomplete="new-password" placeholder="Type it again">')+' <button class="btn-ghost tc-sm" id="tcWageGo" type="button">'+(window.__wages&&window.__wages.exists()?'Open':'Set passcode')+'</button>'+(window.__wages&&window.__wages.exists()?' <button type="button" class="tc-link" id="tcWageReset">Forgot it? Reset</button>':'')+'<div class="sub-err" id="tcWageErr"></div></div>';
       else costHtml='<div class="tc-wage"><b>Labor cost for this period: $'+money(cost.tot)+'</b>'+(cost.missing?' <span style="color:var(--red)">('+cost.missing+' with no wage set, not counted)</span>':'')+
         '<div class="tc-costs">'+Object.keys(cost.ent).map(function(e){ return '<span>'+tcEnt(e)+': $'+money(cost.ent[e])+'</span>'; }).join("")+Object.keys(cost.loc).map(function(l){ return '<span>'+esc(siteName(l))+': $'+money(cost.loc[l])+'</span>'; }).join("")+'</div>'+
-        '<button class="btn-ghost tc-sm" id="tcWages" type="button">Hourly wages</button> <button class="btn-ghost tc-sm" id="tcCostCsv" type="button">Export hours and cost (CSV)</button> <button class="btn-ghost tc-sm" id="tcWageLock" type="button">Hide wages</button></div>';
+        '<button class="btn-ghost tc-sm" id="tcWages" type="button">Hourly wages</button> <button class="btn-ghost tc-sm" id="tcCostCsv" type="button">Export hours and cost (CSV)</button> <button class="btn-ghost tc-sm" id="tcWageLock" type="button">Hide wages</button> <button type="button" class="tc-link" id="tcWageChange">Change wage passcode</button></div>';
     }
     return '<div class="rep-card"><h3 class="rep-h">Timesheets <span class="rep-sub">managers only</span></h3>'+
       '<div class="tc-seg">'+[["alpha","Alpha payroll"],["mjs","MJS payroll"],["week","Week, both companies"]].map(function(o){ return '<button type="button" data-tcmode="'+o[0]+'" class="'+(tcMode===o[0]?'on':'')+'">'+o[1]+'</button>'; }).join("")+'<button type="button" id="tcPaySet" class="tc-link">Pay schedule and tasks</button></div>'+
@@ -9105,8 +9105,20 @@ window.startClinicApp = function(){
     if($("tcHoursCsv")) $("tcHoursCsv").onclick=function(){ tcCsv(false); };
     if($("tcCostCsv")) $("tcCostCsv").onclick=function(){ tcCsv(true); };
     if($("tcWageGo")) $("tcWageGo").onclick=async function(){ var c=$("tcWageCode").value||""; var ex=window.__wages.exists(); if(!ex && c.length<8){ $("tcWageErr").textContent="Use at least 8 characters, and keep it safe: without it the wages have to be entered again."; return; }
+      if(!ex){ var c2=($("tcWageCode2")||{}).value||""; if(c2!==c){ $("tcWageErr").textContent="The two passcodes didn\u2019t match. Nothing was set."; return; } }
       $("tcWageErr").textContent="Checking\u2026"; var ok=await window.__wages.unlock(c); if(!ok){ $("tcWageErr").textContent="That passcode is not right."; return; } renderTimeClock(); };
     if($("tcWageLock")) $("tcWageLock").onclick=function(){ window.__wages.lock(); renderTimeClock(); };
+    if($("tcWageReset")) $("tcWageReset").onclick=function(){
+      gcModalShow("Reset the wage passcode", '<div class="gc-hint">The wages are locked with the passcode, so nobody, including us, can open them without it. Resetting <b>deletes the saved hourly wages</b>. You then set a new passcode and enter the rates again. Shifts and hours are not touched.</div><div class="pos-field"><label>Type RESET to confirm</label><input type="text" id="twrC" autocomplete="off"></div><div class="sub-err" id="twrErr"></div>',
+        '<button class="btn-ghost" id="twrCancel" type="button">Cancel</button><button class="btn-danger" id="twrGo" type="button">Reset wages</button>');
+      $("twrCancel").onclick=gcModalClose;
+      $("twrGo").onclick=async function(){ if(($("twrC").value||"").trim().toUpperCase()!=="RESET"){ $("twrErr").textContent="Type RESET to confirm."; return; } await window.__wages.reset(); gcModalClose(); toast("Wages reset. Set a new passcode."); renderTimeClock(); }; };
+    if($("tcWageChange")) $("tcWageChange").onclick=function(){
+      gcModalShow("Change wage passcode", '<div class="pos-field"><label>New passcode (8+ characters)</label><input type="password" id="twcA" autocomplete="new-password"></div><div class="pos-field"><label>Type it again</label><input type="password" id="twcB" autocomplete="new-password"></div><div class="sub-err" id="twcErr"></div>',
+        '<button class="btn-ghost" id="twcCancel" type="button">Cancel</button><button class="btn-primary" id="twcGo" type="button">Change</button>');
+      $("twcCancel").onclick=gcModalClose;
+      $("twcGo").onclick=async function(){ var a=$("twcA").value||"", b=$("twcB").value||""; if(a.length<8){ $("twcErr").textContent="Use at least 8 characters."; return; } if(a!==b){ $("twcErr").textContent="The two don\u2019t match."; return; }
+        var ok=await window.__wages.change(a); if(!ok){ $("twcErr").textContent="Could not change it. Open wages again first."; return; } gcModalClose(); toast("Wage passcode changed. The wages are kept."); renderTimeClock(); }; };
     if($("tcWages")) $("tcWages").onclick=tcWageEditor;
   }
   function tcAdminEdit(id){
@@ -13403,6 +13415,9 @@ window.startClinicApp = function(){
           wageKey=await importDK(raw); wageCache={}; wageFor=curUser.email; W.data=await gcmEnc(wageKey, "{}"); await wageWrite(W); audit("wages_passcode_set"); return true; }
         var r2=await unwrapDK(await deriveKEK(code, W.salt), W.wk); wageKey=await importDK(r2); wageCache=W.data?JSON.parse(await gcmDec(wageKey, W.data)):{}; wageFor=curUser.email; audit("wages_opened"); return true;
       }catch(e){ audit("wages_open_failed"); return false; } },
+    reset:async function(){ if(!window.__isSuperAdmin()) return false; var m=window.__vaultMem||{}; delete m.alphaperf_wages; wageKey=null; wageCache=null; wageFor=""; if(window.__vaultSave) window.__vaultSave(); audit("wages_reset"); return true; },
+    change:async function(code){ if(window.__wages.locked() || !code || code.length<8) return false; var raw=crypto.getRandomValues(new Uint8Array(32)), salt=randB64(16), keep=JSON.parse(JSON.stringify(wageCache||{}));
+      var W={salt:salt, wk:await wrapDK(await deriveKEK(code, salt), raw), data:null, by:curUser.email, at:new Date().toISOString()}; wageKey=await importDK(raw); W.data=await gcmEnc(wageKey, JSON.stringify(keep)); wageCache=keep; await wageWrite(W); audit("wages_passcode_changed"); return true; },
     get:function(){ return window.__wages.locked()?null:JSON.parse(JSON.stringify(wageCache||{})); },
     set:async function(obj){ if(window.__wages.locked()) return false; var W=wageBlob(); if(!W) return false; W.data=await gcmEnc(wageKey, JSON.stringify(obj||{})); wageCache=JSON.parse(JSON.stringify(obj||{})); await wageWrite(W); audit("wages_changed"); return true; }
   };
