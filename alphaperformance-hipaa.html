@@ -9086,7 +9086,7 @@ window.startClinicApp = function(){
     $("tpCancel").onclick=gcModalClose;
     $("tpGo").onclick=function(){ var out={}; for(var k=0;k<2;k++){ var e=["alpha","mjs"][k], d=$("tp_"+e).value, l=+$("tl_"+e).value; if(!d || new Date(d+"T00:00:00").getDay()!==1){ $("tpErr").textContent=tcEnt(e)+": choose a Monday."; return; } out[e]={start:d, lag:isFinite(l)?l:5}; }
       var tk=($("tpTasks").value||"").split(/\n/).map(function(x){ return x.trim(); }).filter(Boolean); if(!tk.length){ $("tpErr").textContent="Keep at least one task."; return; }
-      settings.payroll=out; settings.tcTasks=tk; saveSettings(); tcAudit("payroll_schedule", JSON.stringify(out)); gcModalClose(); toast("Pay schedule saved"); renderTimeClock(); }; }
+      settings.payroll=out; settings.tcTasks=tk; settings.tcTaskFillMed=true; saveSettings(); tcAudit("payroll_schedule", JSON.stringify(out)); gcModalClose(); toast("Pay schedule saved"); renderTimeClock(); }; }
   function tcApprove(ids){ var me=tcMe(), arr=tcRaw(), at=new Date().toISOString(), n=0; arr.forEach(function(s){ if(ids.indexOf(s.id)>=0 && !s.approved && s.out){ s.approved={by:me?me.email:"", byName:me?me.name:"", at:at}; n++; } }); tcSave(arr); return n; }
   function tcWireAdmin(){
     if($("tcPrev")) $("tcPrev").onclick=function(){ tcWeek--; renderTimeClock(); };
