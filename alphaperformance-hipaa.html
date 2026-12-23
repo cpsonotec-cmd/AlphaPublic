@@ -8967,8 +8967,8 @@ window.startClinicApp = function(){
   function tcClamp(dt, ref){ var lo=ref.getTime()-TC_WIN*60000, hi=ref.getTime()+TC_WIN*60000; return new Date(Math.min(hi, Math.max(lo, dt.getTime()))); }
   function tcPicked(hhmm, ref){ var p=String(hhmm||"").split(":"); if(p.length<2) return ref; var d=new Date(ref); d.setHours(+p[0], +p[1], 0, 0);
     if(d.getTime()-ref.getTime()>12*3600000) d.setDate(d.getDate()-1); if(ref.getTime()-d.getTime()>12*3600000) d.setDate(d.getDate()+1); return d; }
-  var TC_TASKS_DEF=["Front Desk","Medical Assistant","Provider","Wellness Coaching","Outreach","Follow ups"];
-  function tcTasks(){ var t=settings.tcTasks; return (Array.isArray(t)&&t.length)?t:TC_TASKS_DEF; }
+  var TC_TASKS_DEF=["Front Desk","Medical Assistant","Provider","Fill Medication","Wellness Coaching","Outreach","Follow ups"];
+  function tcTasks(){ var t=settings.tcTasks; if(Array.isArray(t)&&t.length){ if(!settings.tcTaskFillMed && t.indexOf("Fill Medication")<0){ t.splice(Math.min(3,t.length),0,"Fill Medication"); } return t; } return TC_TASKS_DEF; }
   function tcDefaultTask(who){ var last=tcAll().filter(function(s){ return s.email===who.email && s.task; }).sort(function(a,b){ return b.in.localeCompare(a.in); })[0]; if(last) return last.task; return /provider/i.test(who.role||"")?"Provider":/front/i.test(who.role||"")?"Front Desk":tcTasks()[0]; }
   function tcTaskOpts(sel){ var t=tcTasks(), has=t.indexOf(sel)>=0||!sel; return t.map(function(x){ return '<option'+(x===sel?' selected':'')+'>'+esc(x)+'</option>'; }).join("")+(has?'':'<option selected>'+esc(sel)+'</option>'); }
   function tcTaskLbl(s){ return (s.task||"No task")+(s.note?' \u00b7 '+s.note:''); }
