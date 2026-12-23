@@ -8967,6 +8967,11 @@ window.startClinicApp = function(){
   function tcClamp(dt, ref){ var lo=ref.getTime()-TC_WIN*60000, hi=ref.getTime()+TC_WIN*60000; return new Date(Math.min(hi, Math.max(lo, dt.getTime()))); }
   function tcPicked(hhmm, ref){ var p=String(hhmm||"").split(":"); if(p.length<2) return ref; var d=new Date(ref); d.setHours(+p[0], +p[1], 0, 0);
     if(d.getTime()-ref.getTime()>12*3600000) d.setDate(d.getDate()-1); if(ref.getTime()-d.getTime()>12*3600000) d.setDate(d.getDate()+1); return d; }
+  var TC_TASKS_DEF=["Front Desk","Medical Assistant","Provider","Wellness Coaching","Outreach","Follow ups"];
+  function tcTasks(){ var t=settings.tcTasks; return (Array.isArray(t)&&t.length)?t:TC_TASKS_DEF; }
+  function tcDefaultTask(who){ var last=tcAll().filter(function(s){ return s.email===who.email && s.task; }).sort(function(a,b){ return b.in.localeCompare(a.in); })[0]; if(last) return last.task; return /provider/i.test(who.role||"")?"Provider":/front/i.test(who.role||"")?"Front Desk":tcTasks()[0]; }
+  function tcTaskOpts(sel){ var t=tcTasks(), has=t.indexOf(sel)>=0||!sel; return t.map(function(x){ return '<option'+(x===sel?' selected':'')+'>'+esc(x)+'</option>'; }).join("")+(has?'':'<option selected>'+esc(sel)+'</option>'); }
+  function tcTaskLbl(s){ return (s.task||"No task")+(s.note?' \u00b7 '+s.note:''); }
   function tcAudit(a, t){ if(window.__hipAudit) window.__hipAudit(a, t||""); }
   async function tcIdentify(email, pass){ var me=tcMe(); if(me && me.email===email) return me; if(!window.__verifyStaff) return null; return await window.__verifyStaff(email, pass); }
 
@@ -8977,17 +8982,25 @@ window.startClinicApp = function(){
     var html='<div class="rep-card tc-card"><h3 class="rep-h">Clock in or out <span class="rep-sub">signed in as '+esc(me.name)+'</span></h3>'+
       '<div class="tc-grid">'+(openSel?'':'<div class="pos-field"><label>Where are you working?</label><select id="tcLoc">'+sites.map(function(x){ return '<option value="'+esc(x.id)+'"'+(tcDefaultLoc(me)===x.id?' selected':'')+'>'+esc(x.name)+'</option>'; }).join("")+'</select></div>'+
         '<div class="pos-field"><label>Working for</label><select id="tcEnt"><option value="mjs"'+(tcDefaultEnt(me)==="mjs"?' selected':'')+'>MJS Medical Wellness</option><option value="alpha"'+(tcDefaultEnt(me)==="alpha"?' selected':'')+'>Alpha Male Health Restoration</option></select></div>')+
+      '<div class="pos-field"><label>'+(openSel?'Switch to task':'Task')+'</label><select id="tcTask">'+tcTaskOpts(openSel?"":tcDefaultTask(me))+'</select></div>'+
+      '<div class="pos-field"><label>Note (optional)</label><input type="text" id="tcNote" maxlength="120" placeholder="e.g. covering for Sam"></div>'+
       '<div class="pos-field"><label>Time</label><input type="time" id="tcTime" value="'+tcHHMM(now)+'"><div class="tc-hint">You can set it up to 15 minutes before or after now.</div></div></div>'+
-      (openSel?'<div class="tc-status on">You have been clocked in since '+tcTime(openSel.in)+' ('+esc(siteName(openSel.loc))+', '+tcEnt(openSel.ent)+'): '+tcFmtH(tcHours(openSel))+' so far.</div>':'<div class="tc-status">You are not clocked in.</div>')+
-      '<div class="tc-actions">'+(openSel?'<button class="btn-primary tc-big" id="tcOut" type="button">Clock out</button>':'<button class="btn-primary tc-big tc-in" id="tcIn" type="button">Clock in</button>')+'</div>'+
+      (openSel?'<div class="tc-status on">You are clocked in on <b>'+esc(tcTaskLbl(openSel))+'</b> since '+tcTime(openSel.in)+' ('+esc(siteName(openSel.loc))+', '+tcEnt(openSel.ent)+'): '+tcFmtH(tcHours(openSel))+' so far'+(function(){ var d=tcDay(openSel.in), t=tcAll().filter(function(x){ return x.email===me.email && tcDay(x.in)===d; }).reduce(function(a,x){ return a+tcHours(x); },0); return t-tcHours(openSel)>0.01?', '+tcFmtH(t)+' today':''; })()+'.</div>':'<div class="tc-status">You are not clocked in.</div>')+
+      '<div class="tc-actions">'+(openSel?'<button class="btn-primary tc-big tc-in" id="tcSwitch" type="button">Switch task</button><button class="btn-primary tc-big" id="tcOut" type="button">Clock out</button>':'<button class="btn-primary tc-big tc-in" id="tcIn" type="button">Clock in</button>')+'</div>'+
       '<div class="tc-hint">The time clock uses the account signed in to the app. Not you? Sign out from the shield button and sign in as yourself.</div><div class="sub-err" id="tcErr"></div></div>';
     html+=tcMyHoursHtml(me);
     if(tcAdmin()) html+='<div class="rep-card"><h3 class="rep-h">On the clock now</h3>'+(open.length?'<div class="tc-now">'+open.map(function(s){ return '<span class="tc-chip">'+esc(s.name)+' <small>since '+tcTime(s.in)+' \u00b7 '+esc(siteName(s.loc))+' \u00b7 '+tcEnt(s.ent)+'</small></span>'; }).join("")+'</div>':'<div class="fs-none">Nobody is clocked in.</div>')+'</div>'+tcAdminHtml();
     el.innerHTML=html;
     if($("tcIn")) $("tcIn").onclick=function(){ if(tcOpenShift(me.email)){ renderTimeClock(); return; }
-      var click=new Date(), at=tcClamp(tcPicked($("tcTime").value, click), click), loc=$("tcLoc").value, ent=$("tcEnt").value;
-      var arr=tcRaw(); arr.push({id:tcId(), email:me.email, name:me.name, role:me.role, loc:loc, ent:ent, in:at.toISOString(), inClick:click.toISOString(), out:null, outClick:null, edits:[], approved:null, createdAt:click.toISOString()}); tcSave(arr);
+      var click=new Date(), at=tcClamp(tcPicked($("tcTime").value, click), click), loc=$("tcLoc").value, ent=$("tcEnt").value, task=$("tcTask").value, note=($("tcNote").value||"").trim();
+      var arr=tcRaw(); arr.push({id:tcId(), email:me.email, name:me.name, role:me.role, loc:loc, ent:ent, task:task, note:note, in:at.toISOString(), inClick:click.toISOString(), out:null, outClick:null, edits:[], approved:null, createdAt:click.toISOString()}); tcSave(arr);
       tcAudit("timeclock_in", me.name+" "+siteName(loc)+" "+tcEnt(ent)+" "+tcTime(at.toISOString())); toast("Clocked in at "+tcTime(at.toISOString())); renderTimeClock(); };
+    if($("tcSwitch")) $("tcSwitch").onclick=function(){ var arr=tcRaw(), s=arr.filter(function(x){ return x.email===me.email && !x.out && !x.deleted; }).sort(function(a,b){ return b.in.localeCompare(a.in); })[0]; if(!s){ renderTimeClock(); return; }
+      var task=$("tcTask").value, note=($("tcNote").value||"").trim(); if(task===s.task && (!note || note===(s.note||""))){ $("tcErr").textContent="You are already on "+task+". Choose a different task to switch to."; return; }
+      var click=new Date(), at=tcClamp(tcPicked($("tcTime").value, click), click); if(at<=new Date(s.in)) at=new Date(Math.max(click.getTime(), new Date(s.in).getTime()+60000));
+      s.out=at.toISOString(); s.outClick=click.toISOString(); s.switched=true;
+      arr.push({id:tcId(), email:me.email, name:me.name, role:me.role, loc:s.loc, ent:s.ent, task:task, note:note, in:at.toISOString(), inClick:click.toISOString(), out:null, outClick:null, edits:[], approved:null, createdAt:click.toISOString(), from:s.id}); tcSave(arr);
+      tcAudit("timeclock_switch", me.name+" "+(s.task||"")+" \u2192 "+task); toast("Now on "+task+" from "+tcTime(at.toISOString())); renderTimeClock(); };
     if($("tcOut")) $("tcOut").onclick=function(){ var arr=tcRaw(), s=arr.filter(function(x){ return x.email===me.email && !x.out && !x.deleted; }).sort(function(a,b){ return b.in.localeCompare(a.in); })[0]; if(!s){ renderTimeClock(); return; }
       var click=new Date(), at=tcClamp(tcPicked($("tcTime").value, click), click); if(at<=new Date(s.in)) at=new Date(Math.max(click.getTime(), new Date(s.in).getTime()+60000));
       s.out=at.toISOString(); s.outClick=click.toISOString(); tcSave(arr);
@@ -8999,11 +9012,13 @@ window.startClinicApp = function(){
     var tot=list.reduce(function(a,s){ return a+tcHours(s); },0), appr=list.filter(function(s){ return s.approved; }).reduce(function(a,s){ return a+tcHours(s); },0);
     return '<div class="rep-card"><h3 class="rep-h">'+esc(who.name)+'\u2019s hours <span class="rep-sub">'+(r.pay?tcPayLbl(r):tcRangeLbl(r))+'</span></h3>'+
       '<div class="tc-seg">'+[["pay","This pay period ("+tcEnt(pe)+")"],["lastpay","Last pay period"],["week","This week"],["lastweek","Last week"],["month","This month"]].map(function(o){ return '<button type="button" data-tcr="'+o[0]+'" class="'+(tcMyRange===o[0]?'on':'')+'">'+o[1]+'</button>'; }).join("")+'</div>'+
-      '<div class="inv-statgrid"><div class="inv-stat"><div class="inv-stat-val">'+tcFmtH(tot)+'</div><div class="inv-stat-lbl">Hours worked ('+tot.toFixed(2)+')</div></div><div class="inv-stat"><div class="inv-stat-val">'+tcFmtH(appr)+'</div><div class="inv-stat-lbl">Approved</div></div><div class="inv-stat"><div class="inv-stat-val">'+list.length+'</div><div class="inv-stat-lbl">Shifts</div></div></div>'+
-      (list.length?'<div class="hm-table-wrap"><table class="hm-table"><thead><tr><th>Day</th><th>In</th><th>Out</th><th>Where</th><th>Company</th><th>Hours</th><th>Status</th><th></th></tr></thead><tbody>'+list.map(function(s){
-        return '<tr><td>'+tcDayLbl(s.in)+'</td><td>'+tcTime(s.in)+'</td><td>'+(s.out?tcTime(s.out):'<b>on the clock</b>')+'</td><td>'+esc(siteName(s.loc))+'</td><td>'+tcEnt(s.ent)+'</td><td>'+tcFmtH(tcHours(s))+'</td><td>'+(s.approved?'<span class="tc-ok">Approved</span>':'Pending')+'</td><td>'+(s.approved?'':'<button class="btn-ghost tc-sm" type="button" data-tcmine="'+esc(s.id)+'">Adjust</button>')+'</td></tr>'; }).join("")+'</tbody></table></div>':'<div class="fs-none">No shifts in this period.</div>')+
+      '<div class="inv-statgrid"><div class="inv-stat"><div class="inv-stat-val">'+tcFmtH(tot)+'</div><div class="inv-stat-lbl">Hours worked ('+tot.toFixed(2)+')</div></div><div class="inv-stat"><div class="inv-stat-val">'+tcFmtH(appr)+'</div><div class="inv-stat-lbl">Approved</div></div><div class="inv-stat"><div class="inv-stat-val">'+list.length+'</div><div class="inv-stat-lbl">Shifts</div></div></div>'+tcByTask(list)+
+      (list.length?'<div class="hm-table-wrap"><table class="hm-table"><thead><tr><th>Day</th><th>In</th><th>Out</th><th>Task</th><th>Where</th><th>Company</th><th>Hours</th><th>Status</th><th></th></tr></thead><tbody>'+list.map(function(s){
+        return '<tr><td>'+tcDayLbl(s.in)+'</td><td>'+tcTime(s.in)+'</td><td>'+(s.out?tcTime(s.out):'<b>on the clock</b>')+'</td><td>'+esc(tcTaskLbl(s))+'</td><td>'+esc(siteName(s.loc))+'</td><td>'+tcEnt(s.ent)+'</td><td>'+tcFmtH(tcHours(s))+'</td><td>'+(s.approved?'<span class="tc-ok">Approved</span>':'Pending')+'</td><td>'+(s.approved?'':'<button class="btn-ghost tc-sm" type="button" data-tcmine="'+esc(s.id)+'">Adjust</button>')+'</td></tr>'; }).join("")+'</tbody></table></div>':'<div class="fs-none">No shifts in this period.</div>')+
       '<div class="tc-hint">You can move your own clock in or clock out up to 15 minutes from the time you pressed the button, until a manager approves the shift. Anything bigger needs a manager.</div></div>';
   }
+  function tcByTask(list){ var m={}; list.forEach(function(s){ var k=s.task||"No task"; m[k]=(m[k]||0)+tcHours(s); }); var k=Object.keys(m); if(!k.length) return "";
+    return '<div class="tc-costs">'+k.sort(function(a,b){ return m[b]-m[a]; }).map(function(t){ return '<span><b>'+esc(t)+'</b> '+tcFmtH(m[t])+'</span>'; }).join("")+'</div>'; }
   function tcWireMine(){
     Array.prototype.forEach.call(document.querySelectorAll("[data-tcr]"),function(b){ b.onclick=function(){ tcMyRange=b.getAttribute("data-tcr"); renderTimeClock(); }; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-tcmine]"),function(b){ b.onclick=function(){ tcEmpEdit(b.getAttribute("data-tcmine")); }; });
@@ -9016,7 +9031,7 @@ window.startClinicApp = function(){
       '<div class="gc-hint">'+tcDayLbl(s.in)+'. Each time can move up to 15 minutes from when you pressed the button.</div>'+
       '<div class="gc-row2"><div class="pos-field"><label>Clock in ('+rng(s.inClick||s.in)+')</label><input type="time" id="teIn" value="'+tcHHMM(new Date(s.in))+'"></div>'+
       (s.out?'<div class="pos-field"><label>Clock out ('+rng(s.outClick||s.out)+')</label><input type="time" id="teOut" value="'+tcHHMM(new Date(s.out))+'"></div>':'<div class="pos-field"><label>Clock out</label><div class="tc-me">Still on the clock</div></div>')+'</div>'+
-      '<div class="pos-field"><label>Why (optional)</label><input type="text" id="teWhy" maxlength="120" placeholder="e.g. forgot to clock in on arrival"></div><div class="sub-err" id="teErr"></div>',
+      '<div class="gc-row2"><div class="pos-field"><label>Task</label><select id="teTask">'+tcTaskOpts(s.task||"")+'</select></div><div class="pos-field"><label>Note</label><input type="text" id="teNote" maxlength="120" value="'+esc(s.note||"")+'"></div></div><div class="pos-field"><label>Why (optional)</label><input type="text" id="teWhy" maxlength="120" placeholder="e.g. forgot to clock in on arrival"></div><div class="sub-err" id="teErr"></div>',
       '<button class="btn-ghost" id="teCancel" type="button">Cancel</button><button class="btn-primary" id="teGo" type="button">Save</button>');
     $("teCancel").onclick=gcModalClose;
     $("teGo").onclick=function(){ var inRef=new Date(s.inClick||s.in), ni=tcPicked($("teIn").value, inRef), no=null;
@@ -9026,6 +9041,7 @@ window.startClinicApp = function(){
       var why=($("teWhy").value||"").trim(), at=new Date().toISOString();
       if(ni.toISOString()!==t.in){ (t.edits=t.edits||[]).push({at:at, by:who.email, byName:who.name, field:"in", from:t.in, to:ni.toISOString(), why:why, self:true}); t.in=ni.toISOString(); }
       if(no && no.toISOString()!==t.out){ (t.edits=t.edits||[]).push({at:at, by:who.email, byName:who.name, field:"out", from:t.out, to:no.toISOString(), why:why, self:true}); t.out=no.toISOString(); }
+      var nt=$("teTask").value, nn=($("teNote").value||"").trim(); if(nt!==(t.task||"")){ (t.edits=t.edits||[]).push({at:at, by:who.email, byName:who.name, field:"task", from:t.task||"", to:nt, why:why, self:true}); t.task=nt; } if(nn!==(t.note||"")){ t.note=nn; }
       tcSave(a2); tcAudit("timeclock_self_edit", who.name+" "+tcDayLbl(t.in)); gcModalClose(); toast("Shift updated"); renderTimeClock(); };
   }
   // ----- admin: timesheets, approval; super admin: wages and labor cost -----
@@ -9039,10 +9055,10 @@ window.startClinicApp = function(){
         if(rates){ var rt=tcRateOn(rates, email, tcDay(s.in)); if(rt==null){ miss=true; } else { var v=hh*rt; c+=v; cost.tot+=v; cost.ent[s.ent]=(cost.ent[s.ent]||0)+v; cost.loc[s.loc]=(cost.loc[s.loc]||0)+v; } } });
       if(miss) cost.missing++;
       var open=tcAdminOpen[email]!==false;
-      return '<tr class="tc-emp"><td><button class="tc-exp" type="button" data-tcexp="'+esc(email)+'">'+(open?'\u25be':'\u25b8')+' '+esc(b.name)+'</button></td><td>'+b.list.length+'</td><td><b>'+tcFmtH(h)+'</b> <span class="hs-dim">('+h.toFixed(2)+')</span></td><td>'+(pend?pend+' pending':'<span class="tc-ok">All approved</span>')+'</td>'+
+      return '<tr class="tc-emp"><td><button class="tc-exp" type="button" data-tcexp="'+esc(email)+'">'+(open?'\u25be':'\u25b8')+' '+esc(b.name)+'</button></td><td>'+b.list.length+'</td><td><b>'+tcFmtH(h)+'</b> <span class="hs-dim">('+h.toFixed(2)+')</span>'+tcByTask(b.list)+'</td><td>'+(pend?pend+' pending':'<span class="tc-ok">All approved</span>')+'</td>'+
         (rates?'<td>'+(miss?'<span style="color:var(--red)">no wage set</span>':'$'+money(c))+'</td>':'')+
         '<td>'+(pend?'<button class="btn-primary tc-sm" type="button" data-tcappr="'+esc(email)+'">Approve '+(tcMode==="week"?'week':'period')+'</button>':'')+'</td></tr>'+
-        (open?b.list.map(function(s){ return '<tr class="tc-shift"><td>'+tcDayLbl(s.in)+'</td><td>'+tcTime(s.in)+' \u2013 '+(s.out?tcTime(s.out):'<b>on the clock</b>')+'</td><td>'+tcFmtH(tcHours(s))+' \u00b7 '+esc(siteName(s.loc))+' \u00b7 '+tcEnt(s.ent)+((s.edits||[]).length?' <span class="hs-dim" title="'+esc((s.edits||[]).map(function(e){ return e.byName+": "+e.field+" "+tcTime(e.from)+" \u2192 "+tcTime(e.to)+(e.why?" ("+e.why+")":""); }).join("\n"))+'">\u270e '+s.edits.length+' edit'+(s.edits.length===1?'':'s')+'</span>':'')+'</td><td>'+(s.approved?'<span class="tc-ok">Approved by '+esc(s.approved.byName||"")+'</span>':'Pending')+'</td>'+(rates?'<td></td>':'')+
+        (open?b.list.map(function(s){ return '<tr class="tc-shift"><td>'+tcDayLbl(s.in)+'</td><td>'+tcTime(s.in)+' \u2013 '+(s.out?tcTime(s.out):'<b>on the clock</b>')+'</td><td><b>'+esc(tcTaskLbl(s))+'</b> \u00b7 '+tcFmtH(tcHours(s))+' \u00b7 '+esc(siteName(s.loc))+' \u00b7 '+tcEnt(s.ent)+((s.edits||[]).length?' <span class="hs-dim" title="'+esc((s.edits||[]).map(function(e){ return e.byName+": "+e.field+" "+(/^(in|out)$/.test(e.field)?tcTime(e.from)+" \u2192 "+tcTime(e.to):(e.from||"")+" \u2192 "+(e.to||""))+(e.why?" ("+e.why+")":""); }).join("\n"))+'">\u270e '+s.edits.length+' edit'+(s.edits.length===1?'':'s')+'</span>':'')+'</td><td>'+(s.approved?'<span class="tc-ok">Approved by '+esc(s.approved.byName||"")+'</span>':'Pending')+'</td>'+(rates?'<td></td>':'')+
           '<td><button class="btn-ghost tc-sm" type="button" data-tcedit="'+esc(s.id)+'">Edit</button> <button class="btn-ghost tc-sm tc-del" type="button" data-tcdel="'+esc(s.id)+'">Delete</button>'+(s.approved?'':' <button class="btn-ghost tc-sm" type="button" data-tcok="'+esc(s.id)+'">Approve</button>')+'</td></tr>'; }).join(""):''); }).join("");
     var costHtml='';
     if(sup){
@@ -9052,7 +9068,7 @@ window.startClinicApp = function(){
         '<button class="btn-ghost tc-sm" id="tcWages" type="button">Hourly wages</button> <button class="btn-ghost tc-sm" id="tcCostCsv" type="button">Export hours and cost (CSV)</button> <button class="btn-ghost tc-sm" id="tcWageLock" type="button">Hide wages</button></div>';
     }
     return '<div class="rep-card"><h3 class="rep-h">Timesheets <span class="rep-sub">managers only</span></h3>'+
-      '<div class="tc-seg">'+[["alpha","Alpha payroll"],["mjs","MJS payroll"],["week","Week, both companies"]].map(function(o){ return '<button type="button" data-tcmode="'+o[0]+'" class="'+(tcMode===o[0]?'on':'')+'">'+o[1]+'</button>'; }).join("")+'<button type="button" id="tcPaySet" class="tc-link">Pay schedule</button></div>'+
+      '<div class="tc-seg">'+[["alpha","Alpha payroll"],["mjs","MJS payroll"],["week","Week, both companies"]].map(function(o){ return '<button type="button" data-tcmode="'+o[0]+'" class="'+(tcMode===o[0]?'on':'')+'">'+o[1]+'</button>'; }).join("")+'<button type="button" id="tcPaySet" class="tc-link">Pay schedule and tasks</button></div>'+
       '<div class="tc-weekbar"><button class="mo-yr-btn" id="tcPrev" type="button">&lsaquo;</button><span><b>'+(tcMode==="week"?'Week of '+tcRangeLbl(r):tcEnt(tcMode)+' pay period '+tcPayLbl(r))+'</b>'+(tcWeek===0?' <span class="hs-dim">(current)</span>':'')+'</span><button class="mo-yr-btn" id="tcNext" type="button">&rsaquo;</button><span class="dcl-sp"></span><button class="btn-ghost tc-sm" id="tcAdd" type="button">+ Add a shift</button>'+(sup?'':' <button class="btn-ghost tc-sm" id="tcHoursCsv" type="button">Export hours (CSV)</button>')+'</div>'+costHtml+
       (rows?'<div class="hm-table-wrap"><table class="hm-table tc-table"><thead><tr><th>Employee</th><th>Shifts</th><th>Hours</th><th>Status</th>'+(rates?'<th>Cost</th>':'')+'<th></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="fs-none">No shifts in this period.</div>')+'</div>';
   }
@@ -9064,12 +9080,13 @@ window.startClinicApp = function(){
     $("tdGo").onclick=function(){ var why=($("tdWhy").value||"").trim(); if(why.length<3){ $("tdErr").textContent="Enter the reason."; return; } var a2=tcRaw(), t=a2.filter(function(x){ return x.id===id; })[0]; if(!t) return;
       t.deleted=true; t.deletedBy=me?me.email:""; t.deletedAt=new Date().toISOString(); t.deleteWhy=why; tcSave(a2); tcAudit("timeclock_delete", t.name+" "+tcDayLbl(t.in)+" "+why); gcModalClose(); toast("Shift deleted"); renderTimeClock(); }; }
   function tcPayEditor(){ var p=tcPaySet(); function per(ent){ var a=tcPayPeriod(ent,0), b=tcPayPeriod(ent,-1); return 'Now: '+tcPayLbl(a)+'<br>Last: '+tcPayLbl(b); }
-    gcModalShow("Pay schedule", '<div class="gc-hint">Both companies pay every other week. A pay period runs Monday to Sunday for two weeks. Enter the first Monday of any pay period, and how many days after the period ends payday is (5 = the Friday after).</div>'+
-      ['alpha','mjs'].map(function(e){ return '<div class="gc-row2"><div class="pos-field"><label>'+tcEnt(e)+': a pay period starts on</label><input type="date" id="tp_'+e+'" value="'+p[e].start+'"></div><div class="pos-field"><label>Payday, days after it ends</label><input type="number" min="0" max="14" id="tl_'+e+'" value="'+p[e].lag+'"></div></div><div class="tc-hint" style="margin-bottom:10px">'+per(e)+'</div>'; }).join("")+'<div class="sub-err" id="tpErr"></div>',
+    gcModalShow("Pay schedule and tasks", '<div class="gc-hint">Both companies pay every other week. A pay period runs Monday to Sunday for two weeks. Enter the first Monday of any pay period, and how many days after the period ends payday is (5 = the Friday after).</div>'+
+      ['alpha','mjs'].map(function(e){ return '<div class="gc-row2"><div class="pos-field"><label>'+tcEnt(e)+': a pay period starts on</label><input type="date" id="tp_'+e+'" value="'+p[e].start+'"></div><div class="pos-field"><label>Payday, days after it ends</label><input type="number" min="0" max="14" id="tl_'+e+'" value="'+p[e].lag+'"></div></div><div class="tc-hint" style="margin-bottom:10px">'+per(e)+'</div>'; }).join("")+'<div class="pos-field"><label>Tasks staff can pick (one per line)</label><textarea id="tpTasks" rows="6" style="width:100%;box-sizing:border-box;font:inherit">'+esc(tcTasks().join("\n"))+'</textarea></div><div class="sub-err" id="tpErr"></div>',
       '<button class="btn-ghost" id="tpCancel" type="button">Cancel</button><button class="btn-primary" id="tpGo" type="button">Save</button>');
     $("tpCancel").onclick=gcModalClose;
     $("tpGo").onclick=function(){ var out={}; for(var k=0;k<2;k++){ var e=["alpha","mjs"][k], d=$("tp_"+e).value, l=+$("tl_"+e).value; if(!d || new Date(d+"T00:00:00").getDay()!==1){ $("tpErr").textContent=tcEnt(e)+": choose a Monday."; return; } out[e]={start:d, lag:isFinite(l)?l:5}; }
-      settings.payroll=out; saveSettings(); tcAudit("payroll_schedule", JSON.stringify(out)); gcModalClose(); toast("Pay schedule saved"); renderTimeClock(); }; }
+      var tk=($("tpTasks").value||"").split(/\n/).map(function(x){ return x.trim(); }).filter(Boolean); if(!tk.length){ $("tpErr").textContent="Keep at least one task."; return; }
+      settings.payroll=out; settings.tcTasks=tk; saveSettings(); tcAudit("payroll_schedule", JSON.stringify(out)); gcModalClose(); toast("Pay schedule saved"); renderTimeClock(); }; }
   function tcApprove(ids){ var me=tcMe(), arr=tcRaw(), at=new Date().toISOString(), n=0; arr.forEach(function(s){ if(ids.indexOf(s.id)>=0 && !s.approved && s.out){ s.approved={by:me?me.email:"", byName:me?me.name:"", at:at}; n++; } }); tcSave(arr); return n; }
   function tcWireAdmin(){
     if($("tcPrev")) $("tcPrev").onclick=function(){ tcWeek--; renderTimeClock(); };
@@ -9097,6 +9114,7 @@ window.startClinicApp = function(){
       '<div class="pos-field"><label>Employee</label><select id="taWho"'+(s?' disabled':'')+'>'+staff.map(function(x){ return '<option value="'+esc(x.email)+'"'+(x.email===def.email?' selected':'')+'>'+esc(x.name)+'</option>'; }).join("")+'</select></div>'+
       '<div class="gc-row2"><div class="pos-field"><label>Clock in</label><input type="datetime-local" id="taIn" value="'+tcLocalInput(def.in)+'"></div><div class="pos-field"><label>Clock out</label><input type="datetime-local" id="taOut" value="'+(def.out?tcLocalInput(def.out):'')+'"></div></div>'+
       '<div class="gc-row2"><div class="pos-field"><label>Where</label><select id="taLoc">'+sites.map(function(x){ return '<option value="'+esc(x.id)+'"'+(x.id===def.loc?' selected':'')+'>'+esc(x.name)+'</option>'; }).join("")+'</select></div><div class="pos-field"><label>Company</label><select id="taEnt"><option value="mjs"'+(def.ent==="mjs"?' selected':'')+'>MJS</option><option value="alpha"'+(def.ent==="alpha"?' selected':'')+'>Alpha</option></select></div></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>Task</label><select id="taTask">'+tcTaskOpts(def.task||tcTasks()[0])+'</select></div><div class="pos-field"><label>Note</label><input type="text" id="taNote" maxlength="120" value="'+esc(def.note||"")+'"></div></div>'+
       '<div class="pos-field"><label>Reason (required)</label><input type="text" id="taWhy" maxlength="160" placeholder="e.g. forgot to clock out, confirmed with employee"></div>'+
       (s&&s.approved?'<div class="gc-hint">This shift is approved. Saving a change sets it back to pending.</div>':'')+'<div class="sub-err" id="taErr"></div>',
       (s?'<button class="btn-danger" id="taDel" type="button">Delete</button>':'')+'<button class="btn-ghost" id="taCancel" type="button">Cancel</button><button class="btn-primary" id="taGo" type="button">Save</button>');
@@ -9109,14 +9127,15 @@ window.startClinicApp = function(){
       if(why.length<3){ $("taErr").textContent="Enter the reason."; return; }
       var ni=new Date(vi), no=vo?new Date(vo):null; if(no && no<=ni){ $("taErr").textContent="Clock out must be after clock in."; return; }
       if(no && (no-ni)>24*3600000){ $("taErr").textContent="A shift can't be longer than 24 hours."; return; }
-      var a2=tcRaw(), at=new Date().toISOString(), loc=$("taLoc").value, ent=$("taEnt").value;
+      var a2=tcRaw(), at=new Date().toISOString(), loc=$("taLoc").value, ent=$("taEnt").value, task=$("taTask").value, note=($("taNote").value||"").trim();
       if(!s){ var st=staff.filter(function(x){ return x.email===email; })[0]||{name:email, role:""};
-        a2.push({id:tcId(), email:email, name:st.name, role:st.role, loc:loc, ent:ent, in:ni.toISOString(), inClick:null, out:no?no.toISOString():null, outClick:null, edits:[{at:at, by:me?me.email:"", byName:me?me.name:"", field:"added", from:null, to:null, why:why}], approved:null, createdAt:at, addedBy:me?me.email:""});
+        a2.push({id:tcId(), email:email, name:st.name, role:st.role, loc:loc, ent:ent, task:task, note:note, in:ni.toISOString(), inClick:null, out:no?no.toISOString():null, outClick:null, edits:[{at:at, by:me?me.email:"", byName:me?me.name:"", field:"added", from:null, to:null, why:why}], approved:null, createdAt:at, addedBy:me?me.email:""});
         tcAudit("timeclock_add", st.name+" "+tcDayLbl(ni.toISOString())+" "+why); }
       else { var t=a2.filter(function(x){ return x.id===id; })[0]; if(!t) return; var ch=[];
         if(ni.toISOString()!==t.in){ ch.push({field:"in", from:t.in, to:ni.toISOString()}); t.in=ni.toISOString(); }
         var oo=no?no.toISOString():null; if(oo!==t.out){ ch.push({field:"out", from:t.out, to:oo}); t.out=oo; }
         if(loc!==t.loc){ ch.push({field:"location", from:t.loc, to:loc}); t.loc=loc; } if(ent!==t.ent){ ch.push({field:"company", from:t.ent, to:ent}); t.ent=ent; }
+        if(task!==(t.task||"")){ ch.push({field:"task", from:t.task||"", to:task}); t.task=task; } if(note!==(t.note||"")){ ch.push({field:"note", from:t.note||"", to:note}); t.note=note; }
         if(!ch.length){ gcModalClose(); return; }
         ch.forEach(function(c){ (t.edits=t.edits||[]).push({at:at, by:me?me.email:"", byName:me?me.name:"", field:c.field, from:c.from, to:c.to, why:why}); });
         t.approved=null; tcAudit("timeclock_edit", t.name+" "+tcDayLbl(t.in)+" "+why); }
@@ -9136,7 +9155,7 @@ window.startClinicApp = function(){
   }
   function tcCsv(withCost){
     var r=tcAdminRange(), rates=withCost&&tcSuper()&&!window.__wages.locked()?window.__wages.get():null;
-    var rows=tcAll().filter(function(s){ return tcInRange(s, r) && (tcMode==="week" || s.ent===tcMode); }).sort(function(a,b){ return a.name.localeCompare(b.name)||a.in.localeCompare(b.in); }).map(function(s){ var h=Math.round(tcHours(s)*100)/100, o={employee:s.name, email:s.email, date:tcDay(s.in), clock_in:tcLocalInput(s.in).replace("T"," "), clock_out:s.out?tcLocalInput(s.out).replace("T"," "):"", hours:h, location:siteName(s.loc), company:tcEnt(s.ent), status:s.approved?"approved":(s.out?"pending":"on the clock"), approved_by:s.approved?(s.approved.byName||""):"", edits:(s.edits||[]).length};
+    var rows=tcAll().filter(function(s){ return tcInRange(s, r) && (tcMode==="week" || s.ent===tcMode); }).sort(function(a,b){ return a.name.localeCompare(b.name)||a.in.localeCompare(b.in); }).map(function(s){ var h=Math.round(tcHours(s)*100)/100, o={employee:s.name, email:s.email, date:tcDay(s.in), clock_in:tcLocalInput(s.in).replace("T"," "), clock_out:s.out?tcLocalInput(s.out).replace("T"," "):"", hours:h, task:s.task||"", note:s.note||"", location:siteName(s.loc), company:tcEnt(s.ent), status:s.approved?"approved":(s.out?"pending":"on the clock"), approved_by:s.approved?(s.approved.byName||""):"", edits:(s.edits||[]).length};
       if(rates){ var rt=tcRateOn(rates, s.email, tcDay(s.in)); o.hourly_rate=rt==null?"":rt; o.cost=rt==null?"":Math.round(h*rt*100)/100; } return o; });
     if(!rows.length){ toast("No shifts in this period"); return; }
     var cols=Object.keys(rows[0]), q=function(v){ var x=v==null?"":String(v); return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x; };
