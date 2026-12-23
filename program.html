@@ -108,12 +108,13 @@ tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
 .stat.red .v{color:var(--red)}.stat.amber .v{color:var(--amber)}.stat.good .v{color:var(--good)}
 /* big dose card (patient) */
 .dose{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--line);border-radius:var(--radius);background:#fff;margin-bottom:10px}
-.dose .when{font:700 13px 'Space Grotesk',sans-serif;color:var(--muted);min-width:64px}
+.dose .when{font:700 13px 'Space Grotesk',sans-serif;color:var(--muted);min-width:76px;white-space:nowrap}
 .dose .med{font-weight:700;font-size:16px}
 .dose .d{font-size:13px;color:var(--muted)}
 .dose.overdue{border-color:var(--red);background:#FFF8F7}
 .dose.taken{background:var(--good-soft);border-color:#CDEBDD}
-.dose .acts{margin-left:auto;display:flex;gap:6px;flex-direction:column}
+.dose .acts{margin-left:auto;display:flex;gap:6px;flex-direction:column;flex:0 0 auto}
+.dose .acts .btn{white-space:nowrap;padding:9px 14px}
 /* overlay sheet */
 .sheet-bg{position:fixed;inset:0;background:rgba(17,21,28,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
 .sheet-bg.on{display:flex}
@@ -254,7 +255,7 @@ function patientStatus(protos,logs){
     else if(s.date===t)today.push(s);
     else if(!next)next=s;
   });
-  if(!next&&today.length)next=today[0];
+  if(today.length)next=today[0];
   if(!next&&overdue.length)next=overdue[overdue.length-1];
   return {overdue:overdue,today:today,next:next,slots:slots,adherence7:due7?Math.round(100*taken7/due7):null,due7:due7};
 }
@@ -408,6 +409,7 @@ function renderPatientDetail(id){
   h+='<div class="card"><h2>Due now</h2>';
   if(!due.length)h+='<div class="muted small">Nothing due. '+(st.next?'Next: <b>'+esc(st.next.protocol.medication)+'</b> '+fmtDate(st.next.date)+' '+fmtTime(st.next.time):"")+'</div>';
   due.forEach(function(s){h+='<div class="dose '+(s.at<new Date(Date.now()-GRACE_HOURS*36e5)?"overdue":"")+'"><div class="when">'+fmtDate(s.date)+'<br>'+fmtTime(s.time)+'</div><div><div class="med">'+esc(s.protocol.medication)+'</div><div class="d">'+esc(doseText(s.protocol))+'</div></div><div class="acts"><button class="btn good sm" data-log="taken" data-k="'+s.key+'">Mark taken</button><button class="btn slate sm" data-log="skipped" data-k="'+s.key+'">Skipped</button></div></div>'});
+  if(st.overdue.length>1)h+='<button class="btn slate sm" id="aSkipAll">Mark all '+st.overdue.length+' overdue as skipped</button>';
   h+='</div>';
   /* protocols */
   h+='<div class="card"><div class="row"><h2 class="grow" style="margin:0">Protocol</h2><button class="btn sm" id="addProto">+ Add medication</button></div><div style="height:10px"></div>';
@@ -431,6 +433,7 @@ function renderPatientDetail(id){
   if($("resetPw"))$("resetPw").onclick=function(){loginSheet(p,"reset_password")};
   if($("rmLogin"))$("rmLogin").onclick=async function(){if(!await confirmDlg("Remove "+p.name+"'s login? Their protocol and history stay.","Remove login"))return;try{await callAdmin({action:"remove_login",patient_id:p.id});toast("Login removed");await loadAdmin();render()}catch(e){toast(e.message)}};
   $("addProto").onclick=function(){editProto(null,p.id)};
+  if($("aSkipAll"))$("aSkipAll").onclick=async function(){var rows=st.overdue.map(function(s){return {patient_id:p.id,protocol_id:s.protocol.id,scheduled_date:s.date,scheduled_time:s.time,status:"skipped",taken_at:new Date().toISOString(),logged_by:me.id}});var r=await sb.from("program_dose_logs").upsert(rows,{onConflict:"protocol_id,scheduled_date,scheduled_time"});if(r.error){toast(r.error.message);return}await loadAdmin();render();toast("Skipped")};
   [].forEach.call($("main").querySelectorAll("[data-edit]"),function(b){b.onclick=function(){editProto(protos.filter(function(x){return x.id===b.dataset.edit})[0],p.id)}});
   [].forEach.call($("main").querySelectorAll("[data-phase]"),function(b){b.onclick=function(){var src=protos.filter(function(x){return x.id===b.dataset.phase})[0];var c=Object.assign({},src);delete c.id;c.start_date=src.end_date?addDays(src.end_date,1):todayISO();c.end_date=null;c.phase_label="";c.active=true;editProto(c,p.id,true)}});
   [].forEach.call($("main").querySelectorAll("[data-log]"),function(b){b.onclick=function(){var s=st.slots.filter(function(x){return x.key===b.dataset.k})[0];logDose(s,b.dataset.log,p.id)}});
@@ -549,7 +552,8 @@ function renderPatient(){
   if(curTab==="today"){
     var hr=new Date().getHours(),g=hr<12?"Good morning":hr<18?"Good afternoon":"Good evening";
     h+='<h2 style="margin:4px 0 14px">'+g+', '+esc(myPatient.name.split(" ")[0])+'</h2>';
-    if(st.overdue.length){h+='<div class="card"><h2 style="color:var(--red)">Missed</h2>';st.overdue.forEach(function(s){h+=doseCard(s,"overdue")});h+='</div>'}
+    var missed=st.overdue.filter(function(s){return s.date!==todayISO()});
+    if(missed.length){h+='<div class="card"><h2 style="color:var(--red)">Missed</h2><p class="muted small">Tap "Mark taken" if you took it, or skip it so it stops showing. Do not double up without asking the clinic.</p>';missed.forEach(function(s){h+=doseCard(s,"overdue")});h+='<button class="btn slate wide sm" id="skipAll">Mark all '+missed.length+' as skipped</button></div>'}
     var todayAll=st.slots.filter(function(s){return s.date===todayISO()});
     h+='<div class="card"><h2>Today</h2>';
     if(!todayAll.length)h+='<div class="muted">No doses scheduled today.</div>';
@@ -592,6 +596,7 @@ function renderPatient(){
   [].forEach.call($("main").querySelectorAll("[data-log]"),function(b){b.onclick=function(){var s=st.slots.filter(function(x){return x.key===b.dataset.k})[0];logDose(s,b.dataset.log,myPatient.id)}});
   [].forEach.call($("main").querySelectorAll("[data-late]"),function(b){b.onclick=function(){var s=slotsRange(P.protos,addDays(todayISO(),-29),todayISO()).filter(function(x){return x.key===b.dataset.late})[0];logDose(s,"taken",myPatient.id)}});
   [].forEach.call($("main").querySelectorAll("[data-undo]"),function(b){b.onclick=async function(){var r=await sb.from("program_dose_logs").delete().eq("id",b.dataset.undo);if(r.error)toast(r.error.message);else{await loadPatient();render()}}});
+  if($("skipAll"))$("skipAll").onclick=async function(){var rows=st.overdue.filter(function(s){return s.date!==todayISO()}).map(function(s){return {patient_id:myPatient.id,protocol_id:s.protocol.id,scheduled_date:s.date,scheduled_time:s.time,status:"skipped",taken_at:new Date().toISOString(),logged_by:me.id}});var r=await sb.from("program_dose_logs").upsert(rows,{onConflict:"protocol_id,scheduled_date,scheduled_time"});if(r.error){toast(r.error.message);return}await loadPatient();render();toast("Skipped")};
   if($("aSave"))$("aSave").onclick=async function(){var a=$("aPw").value,b=$("aPw2").value;if(a.length<8){toast("Use at least 8 characters");return}if(a!==b){toast("Passwords do not match");return}var r=await sb.auth.updateUser({password:a});toast(r.error?r.error.message:"Password changed");if(!r.error){$("aPw").value="";$("aPw2").value=""}};
 }
 function doseCard(s,state){
