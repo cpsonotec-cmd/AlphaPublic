@@ -9045,7 +9045,9 @@ window.startClinicApp = function(){
       tcSave(a2); tcAudit("timeclock_self_edit", who.name+" "+tcDayLbl(t.in)); gcModalClose(); toast("Shift updated"); renderTimeClock(); };
   }
   // ----- admin: timesheets, approval; super admin: wages and labor cost -----
-  function tcRateOn(rates, email, day){ var h=(rates&&rates[email])||[]; var r=null; h.slice().sort(function(a,b){ return (a.from||"").localeCompare(b.from||""); }).forEach(function(x){ if(!x.from || x.from<=day) r=+x.rate; }); return r; }
+  function tcRateOn(rates, email, day){ var h=((rates&&rates[email])||[]).slice().sort(function(a,b){ return (a.from||"").localeCompare(b.from||""); }); var r=null; h.forEach(function(x){ if(!x.from || x.from<=day) r=+x.rate; });
+    if(r==null && h.length) r=+h[0].rate;   // the first rate entered also covers shifts before its start date
+    return r; }
   function tcAdminHtml(){
     var r=tcAdminRange(), all=tcAll().filter(function(s){ return tcInRange(s, r) && (tcMode==="week" || s.ent===tcMode); }), by={}, sup=tcSuper(), rates=sup&&window.__wages&&!window.__wages.locked()?window.__wages.get():null;
     all.forEach(function(s){ (by[s.email]=by[s.email]||{name:s.name, list:[]}).list.push(s); });
@@ -9144,7 +9146,7 @@ window.startClinicApp = function(){
   function tcWageEditor(){
     if(!tcSuper() || window.__wages.locked()) return; var rates=window.__wages.get()||{}, staff=tcStaff();
     gcModalShow("Hourly wages",
-      '<div class="gc-hint">Only you can see these. A new rate applies to shifts from its start date; earlier shifts keep the old rate.</div>'+
+      '<div class="gc-hint">Only you can see these. A new rate applies to shifts from its start date; earlier shifts keep the old rate. A person\u2019s first rate also covers any shifts before its start date.</div>'+
       '<div class="hm-table-wrap"><table class="hm-table"><thead><tr><th>Employee</th><th>Current rate</th><th>New rate $/h</th><th>From</th></tr></thead><tbody>'+staff.map(function(x, i){ var cur=tcRateOn(rates, x.email, "9999-12-31");
         return '<tr><td>'+esc(x.name)+'<div class="hs-dim">'+esc(x.role)+'</div></td><td>'+(cur==null?'\u2014':'$'+money(cur))+'</td><td><input type="number" min="0" step="0.01" data-wr="'+i+'" style="width:90px"></td><td><input type="date" data-wf="'+i+'" value="'+todayISO()+'"></td></tr>'; }).join("")+'</tbody></table></div><div class="sub-err" id="twErr"></div>',
       '<button class="btn-ghost" id="twCancel" type="button">Cancel</button><button class="btn-primary" id="twGo" type="button">Save wages</button>');
