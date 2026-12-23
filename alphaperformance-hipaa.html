@@ -1453,6 +1453,11 @@
 .tc-cdh{display:flex;justify-content:space-between;font-weight:700;font-size:12px;margin-bottom:2px}.tc-cdh b{color:var(--good-deep,#2a7)}.tc-cl{display:flex;justify-content:space-between;gap:4px;line-height:1.35}.tc-cl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tc-cl b{font-weight:600;white-space:nowrap}
 .tc-cl.live span{color:var(--good-deep,#2a7);font-weight:700}.tc-cl.pend span::after{content:" \2022";color:#c80}
 @media(max-width:640px){.tc-cd{min-height:56px;font-size:10px}.tc-cl b{display:none}}
+.tc-tabs{margin-bottom:12px}.tc-tabs button{font-size:15px;padding:8px 18px}
+.sc-cd{border:1px solid var(--line,#e3e3e3);border-radius:8px;min-height:96px;padding:4px 5px;font-size:11px;background:var(--card,#fff);overflow:hidden}.sc-cd.out{opacity:.4}.sc-cd.today{box-shadow:0 0 0 2px var(--red,#c33) inset}.sc-cd.add{cursor:pointer}.sc-cd.add:hover{background:rgba(0,0,0,.03)}
+.sc-sh{background:rgba(40,90,200,.09);border-radius:5px;padding:2px 4px;margin-top:3px;line-height:1.3;cursor:pointer;overflow:hidden}.sc-sh b{font-weight:700}.sc-sh small{display:block;color:var(--muted,#667);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-sh.me{box-shadow:0 0 0 1.5px var(--good-deep,#1f8a5b) inset}.sc-sh.cover{background:rgba(230,140,0,.16)}.sc-sh i{color:#a65f00;font-style:normal;font-weight:600}
+@media(max-width:640px){.sc-cd{min-height:70px;font-size:9.5px;padding:3px}.sc-sh small{display:none}}
 </style>
 <style id="hipStyles">
   #hipGate{position:fixed;inset:0;z-index:9000;background:linear-gradient(160deg,#0E1420,#182233);display:none;align-items:center;justify-content:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top));overflow:auto}
@@ -1550,7 +1555,7 @@
       </div>
     </div>
     <nav class="side-nav" id="nav">
-      <a class="nav-link" data-view="timeclock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Time clock</span></a>
+      <a class="nav-link" data-view="timeclock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Time clock / Schedule</span></a>
       <a class="nav-link active" data-view="patients"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg><span>Clients</span></a>
       <a class="nav-link" data-view="members"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 12l2 2 4-4"/></svg><span>Memberships</span></a>
       <a class="nav-link" data-view="register"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M8 15h4"/></svg><span>Register</span></a>
@@ -6067,7 +6072,7 @@ window.startClinicApp = function(){
 
   // ---------- view switching ----------
   var PAGE_META={
-    timeclock:["Time clock","Clock in and out, see your hours"],
+    timeclock:["Time clock / Schedule","Clock in and out, your hours and the schedule"],
     patients:["Clients","Your client book"],
     members:["Memberships","Recurring members & revenue"],
     reports:["Analytics","Practice analytics"],
@@ -8981,9 +8986,79 @@ window.startClinicApp = function(){
   function tcAudit(a, t){ if(window.__hipAudit) window.__hipAudit(a, t||""); }
   async function tcIdentify(email, pass){ var me=tcMe(); if(me && me.email===email) return me; if(!window.__verifyStaff) return null; return await window.__verifyStaff(email, pass); }
 
+  // ---------- Schedule (23 Dec 2026) ----------
+  // Admins plan shifts (who, day, hours, where, company, task) and can hand one to someone who is covering it.
+  // Everyone sees the month, Sunday to Saturday. Stored per shift like the time clock.
+  var SC_KEY="alphaperf_schedule", scOff=0, scLoc="all", scMine=false, tcTab="clock";
+  try{ tcTab=localStorage.getItem("alphaperf_tc_tab")||"clock"; }catch(e){}
+  function scAll(){ return (load(SC_KEY,[])||[]).filter(function(s){ return s && s.id && !s.deleted; }); }
+  function scRaw(){ return load(SC_KEY,[])||[]; }
+  function scSave(a){ store.set(SC_KEY, JSON.stringify(a)); }
+  function scT(hhmm){ var p=String(hhmm||"0:0").split(":"), h=+p[0], m=+p[1]; var ap=h>=12?"p":"a", h12=h%12||12; return h12+(m?":"+String(m).padStart(2,"0"):"")+ap; }
+  function scHrs(s){ var a=String(s.start).split(":"), b=String(s.end).split(":"); var m=(+b[0]*60+ +b[1])-(+a[0]*60+ +a[1]); if(m<=0) m+=1440; return m/60; }
+  function scNext(email){ var now=new Date(), t=tcDay(now.toISOString()), hm=tcHHMM(now); return scAll().filter(function(s){ return s.email===email && (s.date>t || (s.date===t && s.end>hm)); }).sort(function(a,b){ return (a.date+a.start).localeCompare(b.date+b.start); })[0]||null; }
+  function scDateLbl(d){ return new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}); }
+  function scHtml(){
+    var me=tcMe(), adm=tcAdmin(), n=new Date(), m0=new Date(n.getFullYear(), n.getMonth()+scOff, 1), m1=new Date(n.getFullYear(), n.getMonth()+scOff+1, 1);
+    var start=new Date(m0); start.setDate(1-m0.getDay()); var end=new Date(m1); if(end.getDay()) end.setDate(end.getDate()+(7-end.getDay()));
+    var list=scAll().filter(function(s){ return (scLoc==="all"||s.loc===scLoc) && (!scMine || (me && s.email===me.email)); }), by={};
+    list.forEach(function(s){ (by[s.date]=by[s.date]||[]).push(s); });
+    var today=tcDay(n.toISOString()), cells="", d=new Date(start), monthHrs=0, mine=0;
+    while(d<end){ var k=tcDay(d.toISOString()), inM=d>=m0 && d<m1, L=(by[k]||[]).sort(function(a,b){ return (a.start+a.name).localeCompare(b.start+b.name); });
+      if(inM) L.forEach(function(s){ monthHrs+=scHrs(s); if(me && s.email===me.email) mine+=scHrs(s); });
+      cells+='<div class="sc-cd'+(inM?'':' out')+(k===today?' today':'')+(adm?' add':'')+'"'+(adm?' data-scday="'+k+'"':'')+'><div class="tc-cdh"><span>'+d.getDate()+'</span>'+(L.length?'<b>'+L.length+'</b>':'')+'</div>'+
+        L.map(function(s){ var meS=me && s.email===me.email; return '<div class="sc-sh'+(meS?' me':'')+(s.coverFor?' cover':'')+'" data-scid="'+esc(s.id)+'" title="'+esc(s.name+", "+scT(s.start)+"\u2013"+scT(s.end)+", "+(s.task||"")+", "+siteName(s.loc)+", "+tcEnt(s.ent)+(s.coverFor?", covering for "+s.coverFor.name:"")+(s.note?", "+s.note:""))+'"><b>'+scT(s.start)+'\u2013'+scT(s.end)+'</b> '+esc(s.name)+(s.coverFor?' <i>for '+esc(s.coverFor.name)+'</i>':'')+(s.task?'<small>'+esc(s.task)+(scLoc==="all"?' \u00b7 '+esc(siteName(s.loc)):'')+'</small>':'')+'</div>'; }).join("")+'</div>';
+      d.setDate(d.getDate()+1); }
+    var nx=me?scNext(me.email):null;
+    return '<div class="rep-card"><h3 class="rep-h">Schedule <span class="rep-sub">'+(adm?'tap a day to add a shift, tap a shift to change it or give it to someone covering':'tap a shift to see it')+'</span></h3>'+
+      (nx?'<div class="tc-status on">Your next shift: '+scDateLbl(nx.date)+', '+scT(nx.start)+'\u2013'+scT(nx.end)+(nx.task?', '+esc(nx.task):'')+' at '+esc(siteName(nx.loc))+(nx.coverFor?' (covering for '+esc(nx.coverFor.name)+')':'')+'.</div>':'')+
+      '<div class="tc-weekbar"><button class="mo-yr-btn" id="scPrev" type="button">&lsaquo;</button><span><b>'+m0.toLocaleDateString("en-US",{month:"long",year:"numeric"})+'</b>'+(scOff===0?' <span class="hs-dim">(this month)</span>':'')+'</span><button class="mo-yr-btn" id="scNext" type="button">&rsaquo;</button><span class="dcl-sp"></span>'+
+      '<select id="scLoc"><option value="all">All locations</option>'+activeSites().map(function(x){ return '<option value="'+esc(x.id)+'"'+(scLoc===x.id?' selected':'')+'>'+esc(x.name)+'</option>'; }).join("")+'</select> <label class="hs-excl"><input type="checkbox" id="scMine"'+(scMine?' checked':'')+'> Only my shifts</label>'+(adm?' <button class="btn-ghost tc-sm" id="scAdd" type="button">+ Add shift</button>':'')+'</div>'+
+      '<div class="tc-cal"><div class="tc-cwh">'+["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(function(x){ return '<div>'+x+'</div>'; }).join("")+'</div><div class="tc-cgrid">'+cells+'</div></div>'+
+      '<div class="tc-hint">Scheduled this month: '+tcFmtH(monthHrs)+(me&&mine?' \u00b7 yours: '+tcFmtH(mine):'')+'. Your shifts are outlined; shifts someone is covering are marked in orange.</div></div>';
+  }
+  function scWire(){
+    if($("scPrev")) $("scPrev").onclick=function(){ scOff--; renderTimeClock(); };
+    if($("scNext")) $("scNext").onclick=function(){ scOff++; renderTimeClock(); };
+    if($("scLoc")) $("scLoc").onchange=function(){ scLoc=this.value; renderTimeClock(); };
+    if($("scMine")) $("scMine").onchange=function(){ scMine=this.checked; renderTimeClock(); };
+    if($("scAdd")) $("scAdd").onclick=function(){ scEdit(null, todayISO()); };
+    Array.prototype.forEach.call(document.querySelectorAll("[data-scid]"),function(b){ b.onclick=function(ev){ ev.stopPropagation(); scEdit(b.getAttribute("data-scid")); }; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-scday]"),function(b){ b.onclick=function(){ scEdit(null, b.getAttribute("data-scday")); }; });
+  }
+  function scEdit(id, day){
+    var adm=tcAdmin(), a=scRaw(), s=id?a.filter(function(x){ return x.id===id; })[0]:null, staff=tcStaff(), sites=activeSites(), me=tcMe();
+    if(s && !adm){ gcModalShow("Scheduled shift", '<div class="gc-hint"><b>'+esc(s.name)+'</b>'+(s.coverFor?' (covering for '+esc(s.coverFor.name)+')':'')+'<br>'+scDateLbl(s.date)+', '+scT(s.start)+' \u2013 '+scT(s.end)+' ('+tcFmtH(scHrs(s))+')<br>'+esc(s.task||"")+' at '+esc(siteName(s.loc))+', '+tcEnt(s.ent)+(s.note?'<br>'+esc(s.note):'')+'</div><div class="tc-hint">To swap or change a shift, ask a manager.</div>', '<button class="btn-primary" id="scOk" type="button">OK</button>'); $("scOk").onclick=gcModalClose; return; }
+    if(!adm) return;
+    var def=s||{date:day||todayISO(), start:"09:00", end:"17:00", email:"", loc:(sites[0]||{}).id, ent:"mjs", task:tcTasks()[0], note:""};
+    var opts=function(sel, blank){ return (blank?'<option value="">'+blank+'</option>':'')+staff.map(function(x){ return '<option value="'+esc(x.email)+'"'+(x.email===sel?' selected':'')+'>'+esc(x.name)+'</option>'; }).join(""); };
+    gcModalShow(s?"Edit scheduled shift":"Add a shift to the schedule",
+      '<div class="gc-row2"><div class="pos-field"><label>Who</label><select id="scWho">'+opts(s?(s.coverFor?s.coverFor.email:s.email):"", "Choose")+'</select></div><div class="pos-field"><label>Day</label><input type="date" id="scDate" value="'+esc(def.date)+'"></div></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>Start</label><input type="time" id="scStart" value="'+esc(def.start)+'"></div><div class="pos-field"><label>End</label><input type="time" id="scEnd" value="'+esc(def.end)+'"></div></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>Where</label><select id="scWhere">'+sites.map(function(x){ return '<option value="'+esc(x.id)+'"'+(x.id===def.loc?' selected':'')+'>'+esc(x.name)+'</option>'; }).join("")+'</select></div><div class="pos-field"><label>Company</label><select id="scEnt"><option value="mjs"'+(def.ent==="mjs"?' selected':'')+'>MJS</option><option value="alpha"'+(def.ent==="alpha"?' selected':'')+'>Alpha</option></select></div></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>Task</label><select id="scTask">'+tcTaskOpts(def.task||"")+'</select></div><div class="pos-field"><label>Note</label><input type="text" id="scNote" maxlength="120" value="'+esc(def.note||"")+'"></div></div>'+
+      '<div class="pos-field"><label>Covered by (leave blank if they are working it)</label><select id="scCover">'+opts(s&&s.coverFor?s.email:"", "Nobody, working it themselves")+'</select></div>'+
+      (s?'':'<div class="pos-field"><label>Repeat every week until (optional)</label><input type="date" id="scRepeat"></div>')+'<div class="sub-err" id="scErr"></div>',
+      (s?'<button class="btn-danger" id="scDel" type="button">Delete</button>':'')+'<button class="btn-ghost" id="scCancel" type="button">Cancel</button><button class="btn-primary" id="scGo" type="button">Save</button>');
+    $("scCancel").onclick=gcModalClose;
+    if($("scDel")) $("scDel").onclick=function(){ var a2=scRaw(), t=a2.filter(function(x){ return x.id===id; })[0]; if(!t) return; t.deleted=true; t.deletedBy=me?me.email:""; t.deletedAt=new Date().toISOString(); scSave(a2); tcAudit("schedule_delete", t.name+" "+t.date); gcModalClose(); toast("Shift removed from the schedule"); renderTimeClock(); };
+    $("scGo").onclick=function(){ var who=$("scWho").value, cov=$("scCover").value, date=$("scDate").value, st=$("scStart").value, en=$("scEnd").value;
+      if(!who){ $("scErr").textContent="Choose who is scheduled."; return; } if(!date||!st||!en){ $("scErr").textContent="Enter the day, start and end."; return; } if(st===en){ $("scErr").textContent="Start and end can\u2019t be the same."; return; }
+      if(cov===who) cov="";
+      var P=function(e){ return staff.filter(function(x){ return x.email===e; })[0]||{email:e, name:e}; }, orig=P(who), work=cov?P(cov):orig;
+      var base={start:st, end:en, email:work.email, name:work.name, loc:$("scWhere").value, ent:$("scEnt").value, task:$("scTask").value, note:($("scNote").value||"").trim(), coverFor:cov?{email:orig.email, name:orig.name}:null};
+      var a2=scRaw(), at=new Date().toISOString(), n=0;
+      if(s){ var t=a2.filter(function(x){ return x.id===id; })[0]; if(!t) return; Object.keys(base).forEach(function(k){ t[k]=base[k]; }); t.date=date; t.updatedBy=me?me.email:""; t.updatedAt=at; n=1; }
+      else { var until=($("scRepeat")||{}).value||date, d=new Date(date+"T12:00:00"), u=new Date(until+"T12:00:00"); if(u<d) u=d; var grp="g"+Date.now().toString(36);
+        while(d<=u && n<60){ a2.push(Object.assign({id:"sc"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), date:tcDay(d.toISOString()), createdBy:me?me.email:"", createdAt:at, series:grp}, base)); n++; d.setDate(d.getDate()+7); } }
+      scSave(a2); tcAudit(s?"schedule_edit":"schedule_add", work.name+" "+date+(cov?" covering for "+orig.name:"")+(n>1?" x"+n:"")); gcModalClose(); toast(s?"Schedule updated":(n>1?n+" shifts added":"Shift added")); renderTimeClock(); };
+  }
   function renderTimeClock(){
     var el=$("timeclockPage"); if(!el) return;
     var me=tcMe(); if(!me){ el.innerHTML='<div class="rep-card">Sign in to use the time clock.</div>'; return; }
+    var tabs='<div class="tc-seg tc-tabs">'+[["clock","Time clock"],["schedule","Schedule"]].map(function(o){ return '<button type="button" data-tctab="'+o[0]+'" class="'+(tcTab===o[0]?'on':'')+'">'+o[1]+'</button>'; }).join("")+'</div>';
+    function wireTabs(){ Array.prototype.forEach.call(document.querySelectorAll("[data-tctab]"),function(b){ b.onclick=function(){ tcTab=b.getAttribute("data-tctab"); try{ localStorage.setItem("alphaperf_tc_tab", tcTab); }catch(e){} renderTimeClock(); }; }); }
+    if(tcTab==="schedule"){ el.innerHTML=tabs+scHtml(); wireTabs(); scWire(); return; }
     var openSel=tcOpenShift(me.email), sites=activeSites(), now=new Date(), open=tcAll().filter(function(s){ return !s.out; }).sort(function(a,b){ return a.in.localeCompare(b.in); });
     var html='<div class="rep-card tc-card"><h3 class="rep-h">Clock in or out <span class="rep-sub">signed in as '+esc(me.name)+'</span></h3>'+
       '<div class="tc-grid">'+(openSel?'':'<div class="pos-field"><label>Where are you working?</label><select id="tcLoc">'+sites.map(function(x){ return '<option value="'+esc(x.id)+'"'+(tcDefaultLoc(me)===x.id?' selected':'')+'>'+esc(x.name)+'</option>'; }).join("")+'</select></div>'+
@@ -8996,7 +9071,8 @@ window.startClinicApp = function(){
       '<div class="tc-hint">The time clock uses the account signed in to the app. Not you? Sign out from the shield button and sign in as yourself.</div><div class="sub-err" id="tcErr"></div></div>';
     html+=tcMyHoursHtml(me);
     if(tcAdmin()) html+='<div class="rep-card"><h3 class="rep-h">On the clock now</h3>'+(open.length?'<div class="tc-now">'+open.map(function(s){ return '<span class="tc-chip">'+esc(s.name)+' <small>since '+tcTime(s.in)+' \u00b7 '+esc(siteName(s.loc))+' \u00b7 '+tcEnt(s.ent)+'</small></span>'; }).join("")+'</div>':'<div class="fs-none">Nobody is clocked in.</div>')+'</div>'+tcAdminHtml();
-    el.innerHTML=html;
+    var nx=scNext(me.email); if(nx) html=html.replace('<div class="tc-actions">','<div class="tc-hint" style="margin-top:8px">Your next scheduled shift: '+scDateLbl(nx.date)+', '+scT(nx.start)+'\u2013'+scT(nx.end)+(nx.task?', '+esc(nx.task):'')+' at '+esc(siteName(nx.loc))+'.</div><div class="tc-actions">');
+    el.innerHTML=tabs+html; wireTabs();
     if($("tcIn")) $("tcIn").onclick=function(){ if(tcOpenShift(me.email)){ renderTimeClock(); return; }
       var click=new Date(), at=tcClamp(tcPicked($("tcTime").value, click), click), loc=$("tcLoc").value, ent=$("tcEnt").value, task=$("tcTask").value, note=($("tcNote").value||"").trim();
       var arr=tcRaw(); arr.push({id:tcId(), email:me.email, name:me.name, role:me.role, loc:loc, ent:ent, task:task, note:note, in:at.toISOString(), inClick:click.toISOString(), out:null, outClick:null, edits:[], approved:null, createdAt:click.toISOString()}); tcSave(arr);
@@ -12611,7 +12687,8 @@ window.startClinicApp = function(){
     "alphaperf_regprod_mjs":{k:"rpm",t:"arr",label:"MJS products"},
     "alphaperf_regprod_alpha":{k:"rpa",t:"arr",label:"Alpha products"},
     "alphaperf_inventory":{k:"inv",t:"obj",label:"stock counts"},
-    "alphaperf_timeclock":{k:"tc",t:"arr",label:"time clock shifts"}
+    "alphaperf_timeclock":{k:"tc",t:"arr",label:"time clock shifts"},
+    "alphaperf_schedule":{k:"sc",t:"arr",label:"scheduled shifts"}
   };
   var REC_BY_KIND={}; Object.keys(REC_COLS).forEach(function(key){ REC_BY_KIND[REC_COLS[key].k]=key; });
   var REC_TABLE="workspace_records", REC_URL=SYNC_URL+"/rest/v1/workspace_records";
