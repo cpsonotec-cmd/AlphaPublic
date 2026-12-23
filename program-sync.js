@@ -1,0 +1,82 @@
+/* Clinic app -> Program portal, one way.
+   While staff have the clinic app unlocked, sends a short summary (last visit, last payment, medications bought) for
+   program patients and recent medication buyers to a staff-only table. Uses the Program portal sign-in on this browser.
+   Never writes to the clinic vault. */
+(function(){
+  "use strict";
+  var URL_="https://fmpgaggrxnuypvsqhfan.supabase.co";
+  var KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtcGdhZ2dyeG51eXB2c3FoZmFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM2Mzk0NDEsImV4cCI6MjA5OTIxNTQ0MX0.7r6PW2BGOUWtNcZW87G6z_yE5VP3OhQuDQDccAcqK1k";
+  var AUTH="alphaprogram_auth", WINDOW_DAYS=90, EVERY=60000;
+  // filed as Medication (or named like a treatment) but nothing a client takes on a schedule
+  var NOT_MED=/gift|consult|shape ?scale|body ?scan|\bscans?\b|monitoring|membership|dues|services|custom amount|discount|\btips?\b|shipping|blood ?work|\blabs?\b|needle|syringe|koeppel/i;
+  // still filed as Treatment, but a medication by name
+  var DRUG=/\btrt\b|testosterone|tirz|semag|reta(trutide)?\b|bpc|\btb-?\s?500|cjc|\bipa\b|morelin|mots|ss-?\s?31|\bnad|ghk|kpv|\bfoy\b|igf|epitalon|kisspeptin|pt-?\s?141|\baod\b|dsip|semax|selank|thymosin|glutathione|\bhcg\b|enclomiphene|anastrozole/i;
+  var client=null, busy=false, last={}, primed=false;
+  function parse(k,d){ try{ var v=JSON.parse((window.__vaultMem||{})[k]||"null"); return v==null?d:v; }catch(e){ return d; } }
+  function pad(n){ return (n<10?"0":"")+n; }
+  function iso(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function okDate(s){ return /^\d{4}-\d{2}-\d{2}$/.test(s||""); }
+
+  function buildSummaries(patients, txns, catalog, enrolled, today, cutoff){
+    var cat={}, by={}, out={};
+    catalog.forEach(function(p){ if(p && p.name) cat[p.name.toLowerCase()]=p.cat||""; });
+    txns.forEach(function(t){ if(t && t.type==="sale" && t.clientId && okDate(t.date) && t.date<=today) (by[t.clientId]=by[t.clientId]||[]).push(t); });
+    function isMed(l){ var n=(l.name||"").trim(); if(!n || l.gcSell || NOT_MED.test(n)) return false; var c=cat[n.toLowerCase()]||l.cat||""; return c==="Medication" || ((c==="Treatment"||!c) && DRUG.test(n)); }
+    patients.forEach(function(p){
+      if(!p || !p.id || !p.name) return;
+      var sales=by[p.id]||[], meds={}, pay={};
+      sales.forEach(function(t){
+        (t.items||[]).forEach(function(l){ if(!l || !isMed(l)) return; var n=l.name.trim(), q=+l.qty||1, m=meds[n];
+          if(!m || t.date>m.date) meds[n]={name:n,date:t.date,qty:q}; else if(t.date===m.date) m.qty+=q; });
+        var paid=t.billAcct?0:(+t.total||0)-(+t.arAmount||0);
+        if(paid>0.004) pay[t.date]=(pay[t.date]||0)+paid;
+      });
+      var list=Object.keys(meds).map(function(k){ return meds[k]; }).sort(function(a,b){ return a.date<b.date?1:a.date>b.date?-1:a.name<b.name?-1:1; });
+      if(!enrolled[p.id] && !(p.active!==false && list.length && list[0].date>=cutoff)) return;
+      var vs=(p.visitLog||[]).filter(function(v){ return v && okDate(v.date) && v.date<=today; }).sort(function(a,b){ return a.date<b.date?1:a.date>b.date?-1:0; });
+      var pd=Object.keys(pay).sort().pop()||null;
+      out[p.id]={client_id:p.id, name:p.name, phone:p.phone||null, email:p.email||null,
+        last_visit_date:vs.length?vs[0].date:null, last_visit_type:vs.length?(vs[0].type||null):null,
+        last_payment_date:pd, last_payment_amount:pd?Math.round(pay[pd]*100)/100:null, meds:list};
+    });
+    return out;
+  }
+  window.__programBuild=buildSummaries;
+
+  function loadLib(){ return new Promise(function(res,rej){ if(window.supabase && window.supabase.createClient) return res(window.supabase);
+    var s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js";
+    s.onload=function(){ res(window.supabase); }; s.onerror=function(){ rej(new Error("Could not load the sync library")); }; document.head.appendChild(s); }); }
+  async function all(q){ var out=[], n=0; for(;;){ var r=await q().range(n,n+999); if(r.error) throw r.error; out=out.concat(r.data||[]); if((r.data||[]).length<1000) return out; n+=1000; } }
+  function sig(r){ return JSON.stringify([r.name,r.phone||null,r.email||null,r.last_visit_date,r.last_visit_type||null,r.last_payment_date,r.last_payment_amount==null?null:+r.last_payment_amount,(r.meds||[]).map(function(m){ return [m.name,m.date,+m.qty]; })]); }
+
+  async function run(){
+    if(busy || !(window.__curEmail && window.__curEmail())) return;
+    var signedIn=false; try{ signedIn=!!localStorage.getItem(AUTH); }catch(e){}
+    if(!signedIn) return;
+    var patients=parse("alphaperf_patients",[]), txns=parse("alphaperf_txns",[]);
+    if(!patients.length || !txns.length) return;   // nothing loaded yet: never act on an empty app
+    busy=true;
+    try{
+      if(!client) client=(await loadLib()).createClient(URL_,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:AUTH}});
+      var s=(await client.auth.getSession()).data.session; if(!s) return;
+      var st=await client.from("program_staff").select("user_id").eq("user_id",s.user.id).maybeSingle(); if(st.error||!st.data) return;
+      var enrolled={}; (await all(function(){ return client.from("program_patients").select("client_id").not("client_id","is",null).order("id"); })).forEach(function(r){ enrolled[r.client_id]=1; });
+      if(!primed){ (await all(function(){ return client.from("program_clinic").select("*").order("client_id"); })).forEach(function(r){ last[r.client_id]=sig(r); }); primed=true; }
+      var now=new Date(), cut=new Date(); cut.setDate(cut.getDate()-WINDOW_DAYS);
+      // clients already sent are kept up to date too, so an edited or deleted sale corrects the portal
+      var keep=Object.assign({},enrolled); Object.keys(last).forEach(function(k){ keep[k]=1; });
+      var rows=buildSummaries(patients,txns,parse("alphaperf_regprod_mjs",[]).concat(parse("alphaperf_regprod_alpha",[])),keep,iso(now),iso(cut));
+      var ch=Object.keys(rows).filter(function(k){ return last[k]!==sig(rows[k]); });
+      if(!(window.__curEmail && window.__curEmail())) return;   // locked while we were working
+      for(var i=0;i<ch.length;i+=200){
+        var part=ch.slice(i,i+200).map(function(k){ return Object.assign({synced_at:new Date().toISOString()},rows[k]); });
+        var r=await client.from("program_clinic").upsert(part,{onConflict:"client_id"}); if(r.error) throw r.error;
+        part.forEach(function(x){ last[x.client_id]=sig(x); });
+      }
+      window.__programSyncInfo={at:new Date().toISOString(),sent:ch.length,error:""};
+    }catch(e){ primed=false; window.__programSyncInfo={at:new Date().toISOString(),sent:0,error:String(e&&e.message||e)}; console.warn("[program-sync]",e&&e.message||e); }
+    finally{ busy=false; }
+  }
+  window.__programSync=run;
+  setTimeout(run,8000); setInterval(run,EVERY);
+})();
