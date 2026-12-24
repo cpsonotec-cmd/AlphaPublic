@@ -209,6 +209,7 @@ details.card summary{cursor:pointer;font-weight:700;font-size:15.5px}
 textarea{min-height:84px;resize:vertical}
 nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .tag,.dark .muted{color:#9AA2AE}
+.lh{font-size:14px;font-weight:700;margin:16px 0 0}.lp{font-size:14.5px;line-height:1.5;margin:4px 0 0}.ll{font-size:14.5px;line-height:1.5;margin:4px 0 0;padding-left:20px}.ll li{margin-top:4px}.ll a{color:#B42323}
 </style>
 </head>
 <body>
@@ -367,7 +368,7 @@ var SITES_SQ=['Left abdomen','Right abdomen','Left thigh','Right thigh'];
 function toMed(p){
   var f={daily:'daily',every_n_days:'everyN',weekdays:'days',weekly:'days'}[p.schedule_type]||'daily';
   return {id:p.id,name:p.medication,phase:p.phase_label||'',form:p.route||'',dose:p.dose_amount==null?'':String(p.dose_amount),unit:p.dose_amount==null?'':(p.dose_unit||''),vol:p.volume_ml,
-    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,cycles:p.cycles||[],canCycle:p.patient_cycle!==false,dayDoses:p.schedule_type==='weekdays'&&p.day_doses&&Object.keys(p.day_doses).length?p.day_doses:null,amt:p.dose_amount==null?null:+p.dose_amount,unit0:p.dose_unit||'',
+    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,cycles:p.cycles||[],canCycle:p.patient_cycle!==false,dayDoses:p.schedule_type==='weekdays'&&p.day_doses&&Object.keys(p.day_doses).length?p.day_doses:null,amt:p.dose_amount==null?null:+p.dose_amount,unit0:p.dose_unit||'',bottleMl:+p.bottle_ml||0,bottleAmt:+p.bottle_amount||0,
     sites:/intramuscular/i.test(p.route||'')?SITES_IM:/subcutaneous/i.test(p.route||'')?SITES_SQ:null};
 }
 var DAYN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -492,7 +493,9 @@ function alertCards(){
 }
 function supplySheet(name){
   var ms=DB.meds.filter(function(m){return m.name===name}),s=supplyOf(name),u=['doses'];ms.forEach(function(m){var dd=m.dayDoses?Object.keys(m.dayDoses).map(function(k){return m.dayDoses[k]}):[];if((m.amt||dd.some(function(x){return x.amt}))&&m.unit0&&u.indexOf(m.unit0)<0)u.push(m.unit0);if((m.vol||dd.some(function(x){return x.ml}))&&u.indexOf('mL')<0)u.push('mL')});
-  sheet('Supply on hand','<p style="margin:4px 0 0;font-weight:600">'+esc(name)+'</p><p class="muted" style="margin:4px 0 0">Enter what you have right now. It counts down each time you log a dose, and we tell you when to reorder.</p><div class="row"><div><label for="u-q">I have</label><input id="u-q" inputmode="decimal" value="'+(s?num(s.left_qty):'')+'"></div><div><label for="u-u">Counted in</label><select id="u-u">'+u.map(function(x){return '<option'+(s&&s.unit===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select></div></div><button class="btn" id="u-go">Save</button>'+(s?'<button class="btn quiet" id="u-rm">Stop tracking supply</button>':''));
+  var bm=ms.filter(function(m){return !m.paused&&(m.bottleMl||m.bottleAmt)})[0],full=bm?(bm.bottleMl&&u.indexOf('mL')>-1?{q:bm.bottleMl,u:'mL'}:bm.bottleAmt&&u.indexOf(bm.unit0)>-1?{q:bm.bottleAmt,u:bm.unit0}:null):null;
+  sheet('Supply on hand','<p style="margin:4px 0 0;font-weight:600">'+esc(name)+'</p><p class="muted" style="margin:4px 0 0">Enter what you have right now. It counts down each time you log a dose, and we tell you when to reorder.</p><div class="row"><div><label for="u-q">I have</label><input id="u-q" inputmode="decimal" value="'+(s?num(s.left_qty):'')+'"></div><div><label for="u-u">Counted in</label><select id="u-u">'+u.map(function(x){return '<option'+(s&&s.unit===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select></div></div>'+(full?'<button class="pill" id="u-full" style="margin:12px 0 0">I have a full bottle ('+num(full.q)+' '+esc(full.u)+')</button>':'')+'<button class="btn" id="u-go">Save</button>'+(s?'<button class="btn quiet" id="u-rm">Stop tracking supply</button>':''));
+  if(full)$('u-full').onclick=function(){$('u-q').value=num(full.q);$('u-u').value=full.u};
   $('u-go').onclick=async function(){var v=$('u-q').value.trim();if(!/^\d+(\.\d+)?$/.test(v)||+v>100000){toast('Enter a number');return}this.disabled=true;
     var r=await sb.from('program_supply').upsert({patient_id:PT.id,medication:name,qty:+v,unit:$('u-u').value},{onConflict:'patient_id,medication'});if(r.error){this.disabled=false;toast('Not saved. Try again.');return}closeSheet();await load();render();toast('Supply saved')};
   if($('u-rm'))$('u-rm').onclick=async function(){var r=await sb.from('program_supply').delete().eq('patient_id',PT.id).eq('medication',name);if(r.error){toast('Not saved. Try again.');return}closeSheet();await load();render()};
@@ -522,9 +525,17 @@ function cycleLine(m,st){
   var c=cycleAt(m.cycles,iso());
   return '<div class="muted" style="margin-top:4px"><b>'+(st&&st.indexOf('Starts')!==0?'':!c||e.from>iso()?'Cycle starts '+fmtDate(e.from):c.on?'ON: day '+c.day+' of '+c.of:'OFF: rest day '+c.day+' of '+c.of+', resumes in '+c.left+(c.left===1?' day':' days'))+'</b> · '+cycleText(e)+'</div>';
 }
+/* doses in a full bottle of the size the clinic saved */
+function fullBottle(m){
+  var ml=+m.bottleMl||0,byMl=ml&&(m.dayDoses||+m.vol),size=byMl?ml:+m.bottleAmt||0;if(!size||(!byMl&&(m.dayDoses||!m.amt)))return null;
+  var c=Object.assign({},m,{end:'',paused:false}),left=size,n=0,from=m.start;
+  for(var i=0;i<400;i++){var ds=plus(from,i),sl=slotsFor(c,ds);for(var j=0;j<sl.length;j++){var u=byMl?+sl[j].med.vol||0:+sl[j].med.amt||0;if(!u)continue;if(left+1e-9<u)return n?{n:n,days:i}:null;left-=u;n++}}
+  return n?{n:n,days:null}:null;
+}
+function lastsTxt(d){return d==null?'over a year':d<14?d+(d===1?' day':' days'):'about '+Math.round(d/7*2)/2+' weeks'}
 function medCard(m){
   var t=iso(),st=m.paused?'Stopped':m.end&&m.end<t?'Finished':m.start>t?'Starts '+fmtDate(m.start):'';
-  return '<div class="card"'+(m.paused||(m.end&&m.end<t)?' style="opacity:.6"':'')+'><div style="font-weight:700;font-size:16px">'+esc(m.name)+(m.phase?'<span class="tagp">'+esc(m.phase)+'</span>':'')+(st?'<span class="tagp '+(m.start>t?'w':'')+'">'+st+'</span>':'')+'</div><div class="muted" style="margin-top:3px">'+esc([doseTxt(m),m.form].filter(Boolean).join(' · '))+'</div><div class="muted">'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+'</div>'+(m.end&&!st?'<div class="muted">Through '+fmtDate(m.end)+'</div>':'')+(!st&&m.sites?'<div class="muted">Rotating sites · next: '+nextSite(m)+'</div>':'')+cycleLine(m,st)+(m.notes?'<div style="margin-top:6px;font-size:13.5px;white-space:pre-wrap">'+esc(m.notes)+'</div>':'')
+  return '<div class="card"'+(m.paused||(m.end&&m.end<t)?' style="opacity:.6"':'')+'><div style="font-weight:700;font-size:16px">'+esc(m.name)+(m.phase?'<span class="tagp">'+esc(m.phase)+'</span>':'')+(st?'<span class="tagp '+(m.start>t?'w':'')+'">'+st+'</span>':'')+'</div><div class="muted" style="margin-top:3px">'+esc([doseTxt(m),m.form].filter(Boolean).join(' · '))+'</div><div class="muted">'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+'</div>'+(m.end&&!st?'<div class="muted">Through '+fmtDate(m.end)+'</div>':'')+(!st&&m.sites?'<div class="muted">Rotating sites · next: '+nextSite(m)+'</div>':'')+(function(){var f=st&&st.indexOf('Starts')!==0?null:fullBottle(m);return f?'<div class="muted">A full bottle'+(m.bottleMl?' ('+num(m.bottleMl)+' mL)':'')+' is <b>'+f.n+(f.n===1?' dose':' doses')+', '+lastsTxt(f.days)+'</b></div>':''})()+cycleLine(m,st)+(m.notes?'<div style="margin-top:6px;font-size:13.5px;white-space:pre-wrap">'+esc(m.notes)+'</div>':'')
     +(m.paused||(m.end&&m.end<t)?'':(function(){var x=supplyInfo(m.name),c=cycleLast(m.cycles);return (x?'<div class="muted" style="margin-top:4px"><b'+(x.out&&x.days<=10?' style="color:#B42323"':'')+'>'+esc(supplyTxt(x))+'</b></div>':'')+(bottleOf(m.name)?'<div class="muted">Bottle from '+fmtDate(bottleOf(m.name).given_on)+' · discard after '+fmtDate(bottleEnd(m.name).discard)+'<br><b>Get the next one filled by '+fmtDate(bottleEnd(m.name).by)+'</b></div>':'')+'<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="pill" data-n="'+esc(m.name)+'" onclick="supplySheet(this.dataset.n)">'+(x?'Update supply':'Track supply')+'</button>'+(m.canCycle?'<button class="pill" onclick="cycleSheet(\''+m.id+'\')">'+(c&&c.on?'Change cycle':'Set on/off cycle')+'</button>':'')+'</div>'})())+'</div>';
 }
 var RL={new:['Sent','w'],reviewing:['Being reviewed','w'],approved:['Approved','g'],ready:['Ready for pickup','g'],declined:['Not approved','r'],done:['Completed',''],cancelled:['Cancelled','']};
@@ -546,11 +557,17 @@ function askSheet(kind,pick){
 }
 /* tell staff devices that something is waiting; the request itself is already saved */
 async function notifyStaff(){try{var t=(await sb.auth.getSession()).data.session;fetch("https://fmpgaggrxnuypvsqhfan.supabase.co/functions/v1/program-push",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",Authorization:"Bearer "+t.access_token},body:'{"action":"request"}'}).catch(function(){})}catch(e){}}
+function learnBody(r){
+  function sec(l,t){return t?'<h3 class="lh">'+l+'</h3><p class="lp">'+esc(t)+'</p>':''}
+  var b=(r.benefits||'').split('\n').filter(function(x){return x.trim()}),z=(r.sources||[]).filter(function(x){return x&&/^https:\/\//.test(x.u||'')});
+  return sec('What it is',r.summary)+sec('How it works',r.how_it_works)+(b.length?'<h3 class="lh">Potential benefits</h3><ul class="ll">'+b.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+sec('What to expect',r.expect)+sec('What the research shows',r.evidence)+sec('FDA status',r.status_note)+sec('Good to know',r.cautions)
+    +(z.length?'<h3 class="lh">Sources</h3><ul class="ll">'+z.map(function(x){return '<li><a href="'+esc(x.u)+'" target="_blank" rel="noopener noreferrer">'+esc(x.t||x.u)+'</a></li>'}).join('')+'</ul>':'');
+}
 function renderLearn(){
   var q=$('lq').value.trim().toLowerCase(),cat='',h='';
-  DB.refs.filter(function(r){return !q||(r.name+' '+r.category+' '+r.summary).toLowerCase().indexOf(q)>-1}).forEach(function(r){
+  DB.refs.filter(function(r){return !q||(r.name+' '+r.category+' '+r.summary+' '+(r.benefits||'')).toLowerCase().indexOf(q)>-1}).forEach(function(r){
     if(r.category!==cat){cat=r.category;h+='<div class="sechead"><h2>'+esc(cat)+'</h2></div>'}
-    h+='<details class="card"><summary>'+esc(r.name)+'<span class="tagp '+(/^FDA-approved/.test(r.status_label)?'g':/^Limited/.test(r.status_label)?'w':'')+'">'+esc(r.status_label)+'</span></summary><p style="font-size:14px;margin:10px 0 0">'+esc(r.summary)+'</p>'+(r.status_note?'<p style="font-size:14px;margin:8px 0 0"><b>FDA status:</b> '+esc(r.status_note)+'</p>':'')+(r.cautions?'<p style="font-size:14px;margin:8px 0 0"><b>Good to know:</b> '+esc(r.cautions)+'</p>':'')+(r.requestable?'<button class="pill" style="margin-top:12px" data-n="'+esc(r.name)+'" onclick="askSheet(\'new\',this.dataset.n)">Ask about this</button>':'')+'</details>'});
+    h+='<details class="card"><summary>'+esc(r.name)+'<span class="tagp '+(/^FDA-approved/.test(r.status_label)?'g':/^Limited/.test(r.status_label)?'w':'')+'">'+esc(r.status_label)+'</span></summary>'+learnBody(r)+(r.requestable?'<button class="pill" style="margin-top:12px" data-n="'+esc(r.name)+'" onclick="askSheet(\'new\',this.dataset.n)">Ask about this</button>':'')+'</details>'});
   $('learnList').innerHTML=h||'<div class="empty" style="margin-top:12px">Nothing found.</div>';
 }
 /* ---------- body composition ---------- */

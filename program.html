@@ -78,6 +78,7 @@ main{max-width:1240px;margin:0 auto;padding:16px 16px calc(40px + env(safe-area-
 @media(max-width:560px){.grid3{grid-template-columns:1fr 1fr}}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.botbox{border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px;margin:0 0 14px}.botbox .row input[type=number]{border:1px solid var(--line);border-radius:8px;padding:8px}
 .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .chip.sm{padding:3px 9px;font-size:12px}
 /* status pills */
@@ -373,6 +374,13 @@ function bottleCalc(ps,given,size,discard){
   var dis=addDays(given,discard);
   return {known:any,doses:n,out:out,days:out?daysBetween(given,out):null,discard:dis,due:out&&out<dis?out:dis};
 }
+/* doses in a full bottle of the size saved with the medication, on its real schedule */
+function bottleLasts(p){
+  var q=Object.assign({},p,{end_date:null,active:true}),size=+p.bottle_ml||0;if(!p.start_date)return null;
+  if(!size||(!hasDays(p)&&!+p.volume_ml)){if(hasDays(p)||!+p.bottle_amount||!+p.dose_amount)return null;size=+p.bottle_amount;q.volume_ml=p.dose_amount}
+  var c=bottleCalc([q],p.start_date,size,28);return c.known?c:null;
+}
+function bottleLine(p){var c=bottleLasts(p);return c?'<div class="i">Bottle: '+[p.bottle_ml?+p.bottle_ml+" mL":"",p.bottle_amount?+p.bottle_amount+" "+esc(p.dose_unit):""].filter(Boolean).join(" / ")+' · <b>'+c.doses+(c.doses===1?" dose":" doses")+', lasts '+lastsTxt(c.days)+'</b></div>':""}
 function lastsTxt(days){return days==null?"over 2 years":days<14?days+" days":"about "+(Math.round(days/7*2)/2)+" weeks"}
 function trtProtos(pid){var t=todayISO();return pProtos(pid).filter(function(p){return p.active&&isTrt(p.medication)&&(!p.end_date||p.end_date>=t)})}
 function trtRow(p,c){
@@ -434,8 +442,9 @@ function lowMeds(pid){var t=todayISO(),n=[];pProtos(pid).forEach(function(p){if(
 function cycNew(p){var e=cycleLast(p.cycles);return !!(p.active&&e&&e.by==="patient"&&!e.ok)}
 function supplySheet(pid,name){
   var ps=pProtos(pid).filter(function(x){return x.medication===name}),s=pSupply(pid,name),u=["doses"];ps.forEach(function(p){var dd=hasDays(p)?Object.keys(p.day_doses).map(function(k){return p.day_doses[k]}):[];if((p.dose_amount||dd.some(function(x){return x.amt}))&&u.indexOf(p.dose_unit)<0)u.push(p.dose_unit);if((p.volume_ml||dd.some(function(x){return x.ml}))&&u.indexOf("mL")<0)u.push("mL")});
-  openSheet('<h2>Supply: '+esc(name)+'</h2><p class="muted small">What the patient has right now, including anything you are handing them. It counts down as doses are logged.</p><div class="grid2"><div class="field"><label for="uQ">On hand</label><input id="uQ" type="number" step="any" min="0" inputmode="decimal" value="'+(s?Math.round(+s.left_qty*100)/100:"")+'"></div><div class="field"><label for="uU">Counted in</label><select id="uU">'+u.map(function(x){return '<option'+(s&&s.unit===x?" selected":"")+'>'+esc(x)+'</option>'}).join("")+'</select></div></div><div class="row"><button class="btn" id="uGo">Save</button><button class="btn ghost" id="uNo">Cancel</button>'+(s?'<button class="btn danger right" id="uRm">Stop tracking</button>':"")+'</div>');
-  $("uNo").onclick=closeSheet;
+  var bp=ps.filter(function(p){return p.active&&(p.bottle_ml||p.bottle_amount)})[0],full=bp?(bp.bottle_ml&&u.indexOf("mL")>=0?{q:+bp.bottle_ml,u:"mL"}:bp.bottle_amount&&u.indexOf(bp.dose_unit)>=0?{q:+bp.bottle_amount,u:bp.dose_unit}:null):null;
+  openSheet('<h2>Supply: '+esc(name)+'</h2><p class="muted small">What the patient has right now, including anything you are handing them. It counts down as doses are logged.</p><div class="grid2"><div class="field"><label for="uQ">On hand</label><input id="uQ" type="number" step="any" min="0" inputmode="decimal" value="'+(s?Math.round(+s.left_qty*100)/100:"")+'"></div><div class="field"><label for="uU">Counted in</label><select id="uU">'+u.map(function(x){return '<option'+(s&&s.unit===x?" selected":"")+'>'+esc(x)+'</option>'}).join("")+'</select></div></div>'+(full?'<button type="button" class="btn ghost sm" id="uFull" style="margin-bottom:12px">Full bottle ('+full.q+' '+esc(full.u)+')</button>':"")+'<div class="row"><button class="btn" id="uGo">Save</button><button class="btn ghost" id="uNo">Cancel</button>'+(s?'<button class="btn danger right" id="uRm">Stop tracking</button>':"")+'</div>');
+  $("uNo").onclick=closeSheet;if(full)$("uFull").onclick=function(){$("uQ").value=full.q;$("uU").value=full.u};
   async function fin(r){if(r.error){toast(r.error.message);return}closeSheet();await loadAdmin();render();toast("Saved")}
   $("uGo").onclick=async function(){var v=$("uQ").value;if(v===""||!(+v>=0)||+v>100000){toast("Enter the amount");return}fin(await sb.from("program_supply").upsert({patient_id:pid,medication:name,qty:+v,unit:$("uU").value},{onConflict:"patient_id,medication"}))};
   if($("uRm"))$("uRm").onclick=async function(){fin(await sb.from("program_supply").delete().eq("patient_id",pid).eq("medication",name))};
@@ -633,7 +642,7 @@ function renderPatientDetail(id){
   var groups={};protos.forEach(function(x){(groups[x.medication]=groups[x.medication]||[]).push(x)});
   Object.keys(groups).forEach(function(m){groups[m].sort(function(a,b){return a.start_date<b.start_date?-1:1}).forEach(function(x){
     var t=todayISO(),phase=!x.active?'<span class="pill slate">Stopped</span>':x.end_date&&x.end_date<t?'<span class="pill slate">Finished</span>':x.start_date>t?'<span class="pill brand">Starts '+fmtDate(x.start_date)+'</span>':'<span class="pill good">Current</span>';
-    h+='<div class="proto '+(x.active?"":"off")+'"><div class="h"><span class="t">'+esc(x.medication)+'</span>'+(x.phase_label?'<span class="pill slate">'+esc(x.phase_label)+'</span>':"")+phase+'<span class="right"></span><button class="btn ghost sm" data-edit="'+x.id+'">Edit</button><button class="btn ghost sm" data-phase="'+x.id+'" title="Copy as the next phase">Next phase</button></div><div class="i"><b>'+esc(doseText(x))+'</b>'+(x.route?' · '+esc(x.route):"")+'</div><div class="i">'+esc(schedText(x))+'</div>'+protoExtras(x)+(x.instructions?'<div class="ins">'+esc(x.instructions)+'</div>':"")+'</div>'})});
+    h+='<div class="proto '+(x.active?"":"off")+'"><div class="h"><span class="t">'+esc(x.medication)+'</span>'+(x.phase_label?'<span class="pill slate">'+esc(x.phase_label)+'</span>':"")+phase+'<span class="right"></span><button class="btn ghost sm" data-edit="'+x.id+'">Edit</button><button class="btn ghost sm" data-phase="'+x.id+'" title="Copy as the next phase">Next phase</button></div><div class="i"><b>'+esc(doseText(x))+'</b>'+(x.route?' · '+esc(x.route):"")+'</div><div class="i">'+esc(schedText(x))+'</div>'+bottleLine(x)+protoExtras(x)+(x.instructions?'<div class="ins">'+esc(x.instructions)+'</div>':"")+'</div>'})});
   h+='</div>';
   var sc=A.scans.filter(function(x){return x.patient_id===id}).slice(0,6);
   if(sc.length)h+='<div class="card"><h2>Body scans</h2><div class="tablewrap"><table><tr><th>Date</th><th>Weight</th><th>Fat mass</th><th>Lean mass</th><th>Body fat</th></tr>'+sc.map(function(x){function v(k,u){return x.data[k]?esc(x.data[k])+u:"-"}return '<tr><td>'+fmtDate(x.scan_date)+'</td><td>'+v("weight"," lbs")+'</td><td>'+v("fat"," lbs")+'</td><td>'+v("lean"," lbs")+'</td><td>'+v("bf","%")+'</td></tr>'}).join("")+'</table></div></div>';
@@ -709,6 +718,8 @@ function editProto(x,pid,isCopy,bought){
   h+='<div class="field"><label>Phase label (optional)</label><input id="ePhase" value="'+esc(v.phase_label||"")+'" placeholder="e.g. Loading, Maintenance, Month 1"></div>';
   h+='<div class="grid3"><div class="field"><label>Dose</label><input id="eAmt" type="number" step="any" inputmode="decimal" value="'+esc(v.dose_amount==null?"":v.dose_amount)+'"></div><div class="field"><label>Unit</label><select id="eUnit">'+UNITS.map(function(u){return '<option'+(u===v.dose_unit?" selected":"")+'>'+u+'</option>'}).join("")+'</select></div><div class="field"><label>Draw volume (mL, optional)</label><input id="eVol" type="number" step="any" inputmode="decimal" value="'+esc(v.volume_ml==null?"":v.volume_ml)+'"></div></div>';
   h+='<div class="field"><label for="eStr">Strength, per mL (optional, e.g. 200 for 200 mg/mL)</label><input id="eStr" type="number" step="any" min="0" inputmode="decimal" value="'+esc(v.strength==null?"":v.strength)+'"></div>';
+  h+='<div class="botbox"><b>Bottle calculator</b><div class="grid2" style="margin-top:8px"><div class="field"><label for="eBA">Medicine in the bottle (<span id="eBU"></span>)</label><input id="eBA" type="number" step="any" min="0" inputmode="decimal" placeholder="e.g. 10" value="'+esc(v.bottle_amount==null?"":v.bottle_amount)+'"></div><div class="field"><label for="eBM">Liquid in the bottle (mL)</label><input id="eBM" type="number" step="any" min="0" inputmode="decimal" placeholder="e.g. 5" value="'+esc(v.bottle_ml==null?"":v.bottle_ml)+'"></div></div><p class="small muted" style="margin:0 0 8px">For a powder, enter how much liquid it is mixed with.</p><div id="eBOut"></div>'+
+    '<div class="field" style="margin:12px 0 0"><label>Or make one bottle last</label><div class="row" style="gap:8px"><input id="eBS" type="number" min="1" max="7" inputmode="numeric" aria-label="Shots a week" placeholder="5" style="width:64px"><span class="small">shots a week for</span><input id="eBW" type="number" min="1" max="52" inputmode="numeric" aria-label="Weeks" placeholder="4" style="width:64px"><span class="small">weeks</span></div></div><div id="eBPlan" aria-live="polite"></div><label class="row small hidden" id="eBSupW" style="margin-top:10px;gap:8px;flex-wrap:nowrap"><input type="checkbox" id="eBSup" style="width:auto"> <span>The patient has a full bottle now. Start the supply countdown when I save.</span></label></div>';
   h+='<div class="field"><label>Route</label><select id="eRoute">'+ROUTES.map(function(r){return '<option'+(r===v.route?" selected":"")+'>'+r+'</option>'}).join("")+(ROUTES.indexOf(v.route)<0&&v.route?'<option selected>'+esc(v.route)+'</option>':"")+'</select></div>';
   h+='<div class="field"><label>How often</label><div class="chips" id="eType">'+[["daily","Every day"],["every_n_days","Every N days"],["weekdays","Certain days"],["weekly","Once a week"]].map(function(t){return '<button type="button" class="chip '+(t[0]===v.schedule_type?"on":"")+'" data-v="'+t[0]+'">'+t[1]+'</button>'}).join("")+'</div></div>';
   h+='<div class="field" id="eIntWrap"><label>Every how many days</label><input id="eInt" type="number" min="2" max="60" value="'+(v.interval_days||2)+'"></div>';
@@ -720,7 +731,7 @@ function editProto(x,pid,isCopy,bought){
   h+='<div class="field"><label>Instructions for the patient</label><textarea id="eIns" placeholder="e.g. Inject in the abdomen, rotate sites. Keep refrigerated.">'+esc(v.instructions||"")+'</textarea></div>';
   if(!isNew)h+='<div class="field"><label>Status</label><select id="eActive"><option value="1"'+(v.active?" selected":"")+'>Active</option><option value="0"'+(!v.active?" selected":"")+'>Stopped</option></select></div>';
   h+='<div class="row"><button class="btn" id="eSave">Save</button><button class="btn ghost" id="eCancel">Cancel</button>'+(!isNew?'<button class="btn danger right" id="eDel">Delete</button>':"")+'</div>';
-  openSheet(h);
+  openSheet('<div id="eForm">'+h+'</div>');
   var times=(v.times||["08:00"]).slice();
   function drawTimes(){$("eTimes").innerHTML=times.map(function(t,i){return '<span><input type="time" value="'+t+'" data-i="'+i+'">'+(times.length>1?' <button type="button" class="chip sm" data-rm="'+i+'">×</button>':"")+'</span>'}).join("");
     [].forEach.call($("eTimes").querySelectorAll("input"),function(el){el.onchange=function(){times[+el.dataset.i]=el.value||"08:00"}});
@@ -749,19 +760,59 @@ function editProto(x,pid,isCopy,bought){
   $("eVol").oninput=function(){if(str()&&this.value!=="")$("eAmt").value=r3(+this.value*str())};$("eAmt").oninput=function(){if(str()&&this.value!=="")$("eVol").value=r3(+this.value/str())};
   [].forEach.call($("sheet").querySelectorAll("[data-w]"),function(b){b.onclick=function(){var s=$("eStart").value||todayISO();$("eEnd").value=addDays(s,7*(+b.dataset.w)-1)}});
   syncType();drawDays();
+  /* bottle calculator: how long it lasts, or the amount per shot that makes it last */
+  function bA(){return +$("eBA").value>0?+$("eBA").value:0}
+  function bM(){return +$("eBM").value>0?+$("eBM").value:0}
+  function bottleStr(){   // the ordered dose stays put; the draw volume follows the strength
+    if(!bA()||!bM())return;var s=Math.round(bA()/bM()*10000)/10000;$("eStr").value=s;
+    if(per()){pickDays().forEach(function(d){var x=dd[d];if(!x)return;if(x.amt!=null)x.ml=r3(x.amt/s);else if(x.ml!=null)x.amt=r3(x.ml*s)});drawDays()}
+    else if($("eAmt").value!=="")$("eVol").value=r3(+$("eAmt").value/s);else if($("eVol").value!=="")$("eAmt").value=r3(+$("eVol").value*s)}
+  function plan(){var n=+$("eBS").value,w=+$("eBW").value;if(!(n>=1&&n<=7&&n%1===0&&w>=1&&w<=52&&w%1===0)||!(bA()||bM()))return null;
+    var c=n*w,ml=bM()?Math.floor(bM()/c*100+1e-6)/100:null,a=bA()?(ml!=null?r3(ml*bA()/bM()):Math.floor(bA()/c*1000+1e-6)/1000):null;return {n:n,w:w,c:c,ml:ml,a:a,left:ml!=null?r3(bM()-ml*c):0}}
+  var lastPlan="";
+  function drawBottle(){
+    $("eBU").textContent=$("eUnit").value;
+    var f=form(),o="",l=bottleLasts(Object.assign({cycles:v.cycles||[]},f));
+    if(bA()||bM()){
+      o=l?'<div class="ok"><b>'+l.doses+(l.doses===1?" dose":" doses")+' per bottle, lasts '+lastsTxt(l.days)+'</b>'+(l.out?'<br>If opened '+fmtDate(f.start_date)+', it is short for the dose on '+fmtDate(l.out)+'.':"")+'</div>':'<p class="small muted" style="margin:0">Enter the dose to see how long it lasts'+(bM()?"":", and the liquid in mL to get the draw volume")+'.</p>';
+      if(l&&(l.days==null||l.days>28))o+='<div class="err">That is past 28 days. Most opened or mixed bottles must be thrown out by then, and some sooner. Check the pharmacy label.</div>'}
+    $("eBOut").innerHTML=o;
+    $("eBSupW").classList.toggle("hidden",!l||isTrt($("eMed").value));
+    var p=plan(),q="";
+    if($("eBS").value&&$("eBW").value){
+      if(!p)q='<div class="err">'+(bA()||bM()?"Use 1 to 7 shots a week and 1 to 52 weeks.":"Enter the bottle size first.")+'</div>';
+      else if(p.ml===0||p.a===0)q='<div class="err">That is too small to measure. Use fewer shots or a larger bottle.</div>';
+      else q='<div class="ok"><b>'+[p.ml!=null?p.ml+" mL":"",p.a!=null?p.a+" "+esc($("eUnit").value):""].filter(Boolean).join(" / ")+' per shot</b><br>'+p.c+' shots: '+p.n+' a week for '+p.w+(p.w===1?" week":" weeks")+(p.ml!=null?'<br>On a U-100 insulin syringe, that is the '+r3(p.ml*100)+' unit line':"")+(p.left>=0.01?'<br>'+p.left+' mL is left over, because it is rounded down to a line you can measure':"")+'</div>'+(p.w>4?'<div class="err">That is past 28 days. Most opened or mixed bottles must be thrown out by then.</div>':"")+'<button type="button" class="btn ghost sm" id="eBUse">Use this dose and schedule</button><p class="small muted" style="margin:8px 0 0">This only divides up the bottle. Make sure the amount per shot matches the provider\'s order.</p>'}
+    if(q===lastPlan)return;lastPlan=q;$("eBPlan").innerHTML=q;   // redrawing on blur would swallow the tap
+    if($("eBUse"))$("eBUse").onclick=function(){p=plan();if(!p)return;
+      var days={2:[1,4],3:[1,3,5],4:[1,2,4,5],5:[1,2,3,4,5],6:[1,2,3,4,5,6]}[p.n],t=p.n===7?"daily":p.n===1?"weekly":"weekdays";
+      $("ePer").value="0";[].forEach.call($("eType").children,function(c){c.classList.toggle("on",c.dataset.v===t)});
+      if(days)[].forEach.call($("eDow").children,function(c){c.classList.toggle("on",days.indexOf(+c.dataset.v)>=0)});
+      times=[times[0]||"08:00"];drawTimes();if(!$("eStart").value)$("eStart").value=todayISO();$("eEnd").value=addDays($("eStart").value,p.w*7-1);
+      if(bA()&&bM())$("eStr").value=Math.round(bA()/bM()*10000)/10000;
+      $("eAmt").value=p.a==null?"":p.a;$("eVol").value=p.ml==null?"":p.ml;syncType();drawDays();drawBottle();toast("Dose, days and end date filled in. Check them, then save.")}}
+  $("eBA").addEventListener("input",bottleStr);$("eBM").addEventListener("input",bottleStr);
+  ["input","change","click"].forEach(function(ev){$("eForm").addEventListener(ev,function(e){if(ev==="click"&&!e.target.closest(".chip,#eAddTime"))return;drawBottle()})});
   $("eCancel").onclick=closeSheet;
-  $("eSave").onclick=async function(){
+  function form(){
     var d={patient_id:pid,medication:$("eMed").value.trim(),phase_label:$("ePhase").value.trim()||null,dose_amount:$("eAmt").value===""?null:+$("eAmt").value,dose_unit:$("eUnit").value,volume_ml:$("eVol").value===""?null:+$("eVol").value,route:$("eRoute").value,schedule_type:typeVal(),interval_days:+$("eInt").value||2,weekdays:[].map.call($("eDow").querySelectorAll(".on"),function(c){return +c.dataset.v}),times:times.slice().sort(),start_date:$("eStart").value,end_date:$("eEnd").value||null,instructions:$("eIns").value.trim()||null,active:isNew?true:$("eActive").value==="1"};
+    d.strength=str()||null;d.bottle_amount=bA()||null;d.bottle_ml=bM()||null;d.day_doses={};
+    if(per()){d.weekdays.forEach(function(k){var x=dd[k]||{};d.day_doses[k]={amt:x.amt>0?x.amt:null,ml:x.ml>0?x.ml:null}});d.dose_amount=null;d.volume_ml=null}
+    return d}
+  drawBottle();
+  $("eSave").onclick=async function(){
+    var d=form();
     if(!d.medication){toast("Medication is required");return}
-    d.strength=str()||null;d.day_doses={};
-    if(per()){var bad=false;d.weekdays.forEach(function(k){var x=dd[k]||{};if(!(x.ml>0)&&!(x.amt>0))bad=true;d.day_doses[k]={amt:x.amt>0?x.amt:null,ml:x.ml>0?x.ml:null}});if(bad){toast("Enter a dose for each day");return}d.dose_amount=null;d.volume_ml=null}
+    if(per()&&d.weekdays.some(function(k){return !d.day_doses[k].amt&&!d.day_doses[k].ml})){toast("Enter a dose for each day");return}
     if(bought&&d.dose_amount==null&&!hasDays(d)){toast("Enter the dose");return}
     if(!d.start_date){toast("Start date is required");return}
     if(d.schedule_type==="weekdays"&&!d.weekdays.length){toast("Pick at least one day");return}
     if(d.end_date&&d.end_date<d.start_date){toast("End date is before the start");return}
     var r=isNew?await sb.from("program_protocols").insert(Object.assign({created_by:me.id},d)):await sb.from("program_protocols").update(d).eq("id",x.id);
     if(r.error){toast(r.error.message);return}
-    closeSheet();await loadAdmin();render();toast("Saved");
+    var note="Saved";
+    if($("eBSup").checked&&!$("eBSupW").classList.contains("hidden")){var ml=d.bottle_ml&&(d.volume_ml||hasDays(d)),q=await sb.from("program_supply").upsert({patient_id:pid,medication:d.medication,qty:ml?d.bottle_ml:d.bottle_amount,unit:ml?"mL":d.dose_unit},{onConflict:"patient_id,medication"});if(q.error)note="Medication saved, but the supply countdown was not started"}
+    closeSheet();await loadAdmin();render();toast(note);
   };
   if(!isNew)$("eDel").onclick=async function(){closeSheet();if(!await confirmDlg("Delete this medication and its dose history?","Delete"))return;var r=await sb.from("program_protocols").delete().eq("id",x.id);if(r.error){toast(r.error.message);return}await loadAdmin();render()};
 }
@@ -821,7 +872,10 @@ function reqSheet(r){
   $("rSave").onclick=async function(){var x=await sb.from("program_requests").update({status:$("rSt").value,reply:$("rRe").value.trim()||null,handled_by:me.id}).eq("id",r.id);if(x.error){toast(x.error.code==="23505"?"This patient already has an open request for that":x.error.message);return}closeSheet();await loadAdmin();render();toast("Saved")};
 }
 function refCls(l){return /^FDA-approved/.test(l)?"good":/^Limited/.test(l)?"amber":"slate"}
-function refBody(r){return '<div class="small" style="margin-top:6px">'+esc(r.summary)+'</div>'+(r.status_note?'<div class="small" style="margin-top:8px"><b>FDA status:</b> '+esc(r.status_note)+'</div>':"")+(r.cautions?'<div class="small" style="margin-top:8px"><b>Good to know:</b> '+esc(r.cautions)+'</div>':"")}
+function refSrc(r){return (r.sources||[]).filter(function(x){return x&&/^https:\/\//.test(x.u||"")})}
+function refBody(r){function sec(l,t){return t?'<div class="small" style="margin-top:8px"><b>'+l+':</b> '+esc(t)+'</div>':""}
+  var b=(r.benefits||"").split("\n").filter(function(x){return x.trim()}),z=refSrc(r);
+  return '<div class="small" style="margin-top:6px">'+esc(r.summary)+'</div>'+sec("How it works",r.how_it_works)+(b.length?'<div class="small" style="margin-top:8px"><b>Potential benefits:</b><ul style="margin:4px 0 0;padding-left:18px">'+b.map(function(x){return '<li>'+esc(x)+'</li>'}).join("")+'</ul></div>':"")+sec("What to expect",r.expect)+sec("What the research shows",r.evidence)+sec("FDA status",r.status_note)+sec("Good to know",r.cautions)+(z.length?'<div class="small" style="margin-top:8px"><b>Sources:</b> '+z.map(function(x){return '<a href="'+esc(x.u)+'" target="_blank" rel="noopener noreferrer">'+esc(x.t||x.u)+'</a>'}).join(", ")+'</div>':"")}
 function byCat(list){var o=[],m={};list.forEach(function(r){if(!m[r.category]){m[r.category]=[];o.push(r.category)}m[r.category].push(r)});return o.map(function(c){return [c,m[c]]})}
 function renderReference(){
   var h='<div class="card"><div class="row"><h2 class="grow" style="margin:0">Patient reference</h2><button class="btn sm" id="refAdd">+ Add</button></div><p class="muted small" style="margin-bottom:0">This is what patients read under Learn. Have a clinician review each entry. Hidden entries are only seen by staff.</p></div>';
@@ -834,9 +888,9 @@ function refSheet(r){
   function sel(id,l,on){return '<div class="field"><label for="'+id+'">'+l+'</label><select id="'+id+'"><option value="1"'+(on?" selected":"")+'>Yes</option><option value="0"'+(on?"":" selected")+'>No</option></select></div>'}
   function ta(id,l,t){return '<div class="field"><label for="'+id+'">'+l+'</label><textarea id="'+id+'" style="min-height:90px">'+esc(t||"")+'</textarea></div>'}
   var labels=["FDA-approved uses","Limited FDA-approved use","Not currently FDA approved","Not FDA approved","Investigational"];
-  openSheet('<h2>'+(r?"Edit entry":"New entry")+'</h2><div class="field"><label for="xN">Name</label><input id="xN" value="'+esc(v.name)+'"></div><div class="grid2"><div class="field"><label for="xC">Group</label><input id="xC" list="xCl" value="'+esc(v.category)+'"><datalist id="xCl">'+byCat(A.refs).map(function(g){return '<option value="'+esc(g[0])+'">'}).join("")+'</datalist></div><div class="field"><label for="xL">FDA label</label><select id="xL">'+labels.map(function(l){return '<option'+(l===v.status_label?" selected":"")+'>'+l+'</option>'}).join("")+'</select></div></div>'+ta("xS","What it is",v.summary)+ta("xF","FDA status",v.status_note)+ta("xG","Good to know (cautions)",v.cautions)+'<div class="grid2">'+sel("xV","Show to patients",v.visible)+sel("xR","Patients can request it",v.requestable)+'</div><div class="row"><button class="btn" id="xSave">Save</button><button class="btn ghost" id="xNo">Cancel</button>'+(r?'<button class="btn danger right" id="xDel">Delete</button>':"")+'</div>');
+  openSheet('<h2>'+(r?"Edit entry":"New entry")+'</h2><div class="field"><label for="xN">Name</label><input id="xN" value="'+esc(v.name)+'"></div><div class="grid2"><div class="field"><label for="xC">Group</label><input id="xC" list="xCl" value="'+esc(v.category)+'"><datalist id="xCl">'+byCat(A.refs).map(function(g){return '<option value="'+esc(g[0])+'">'}).join("")+'</datalist></div><div class="field"><label for="xL">FDA label</label><select id="xL">'+labels.map(function(l){return '<option'+(l===v.status_label?" selected":"")+'>'+l+'</option>'}).join("")+'</select></div></div>'+ta("xS","What it is",v.summary)+ta("xH","How it works",v.how_it_works)+ta("xB","Potential benefits (one per line)",v.benefits)+ta("xE","What to expect",v.expect)+ta("xW","What the research shows",v.evidence)+ta("xF","FDA status",v.status_note)+ta("xG","Good to know (cautions)",v.cautions)+ta("xZ","Sources (one per line: title | https link)",(v.sources||[]).map(function(x){return x.t+" | "+x.u}).join("\n"))+'<div class="grid2">'+sel("xV","Show to patients",v.visible)+sel("xR","Patients can request it",v.requestable)+'</div><div class="row"><button class="btn" id="xSave">Save</button><button class="btn ghost" id="xNo">Cancel</button>'+(r?'<button class="btn danger right" id="xDel">Delete</button>':"")+'</div>');
   $("xNo").onclick=closeSheet;
-  $("xSave").onclick=async function(){var d={name:$("xN").value.trim(),category:$("xC").value.trim()||"Other",status_label:$("xL").value,summary:$("xS").value.trim(),status_note:$("xF").value.trim()||null,cautions:$("xG").value.trim()||null,visible:$("xV").value==="1",requestable:$("xR").value==="1",sort:v.sort,updated_by:me.id};
+  $("xSave").onclick=async function(){var d={name:$("xN").value.trim(),category:$("xC").value.trim()||"Other",status_label:$("xL").value,summary:$("xS").value.trim(),how_it_works:$("xH").value.trim()||null,benefits:$("xB").value.trim()||null,expect:$("xE").value.trim()||null,evidence:$("xW").value.trim()||null,sources:$("xZ").value.split("\n").map(function(l){var i=l.lastIndexOf("|");return i<0?null:{t:l.slice(0,i).trim(),u:l.slice(i+1).trim()}}).filter(function(x){return x&&/^https:\/\/\S+$/.test(x.u)}),status_note:$("xF").value.trim()||null,cautions:$("xG").value.trim()||null,visible:$("xV").value==="1",requestable:$("xR").value==="1",sort:v.sort,updated_by:me.id};
     if(!d.name||!d.summary){toast("Name and description are required");return}
     var x=r?await sb.from("program_reference").update(d).eq("id",r.id):await sb.from("program_reference").insert(d);if(x.error){toast(x.error.code==="23505"?"There is already an entry with that name":x.error.message);return}closeSheet();await loadAdmin();render();toast("Saved")};
   if(r)$("xDel").onclick=async function(){if(!await confirmDlg("Delete "+r.name+" from the reference?","Delete"))return;var x=await sb.from("program_reference").delete().eq("id",r.id);if(x.error){toast(x.error.message);return}await loadAdmin();render()};
