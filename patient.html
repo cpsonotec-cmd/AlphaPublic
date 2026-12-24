@@ -246,7 +246,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   <div class="row"><button class="btn quiet" style="margin-top:0" onclick="askSheet('refill')">Request a refill</button><button class="btn quiet" style="margin-top:0" onclick="askSheet('new')">Ask about new</button></div>
   <div id="reqList" style="margin-top:12px"></div>
   <div class="sechead"><h2>Reminders</h2></div>
-  <div class="note"><b>Reminders on iPhone.</b> Tap below to download a calendar file with every dose and an alert. Open it and add it to Apple Calendar. Alerts then come through even when the app is closed. If the clinic changes your doses, delete the old entries and download it again.</div>
+  <div class="note"><b>Reminders on iPhone.</b> Tap below to download a calendar file with every dose and an alert. Open it and add it to Apple Calendar. Alerts then come through even when the app is closed. If your doses or cycle change, delete the old entries and download it again. Medications on a cycle cover the next 6 months.</div>
   <button class="btn quiet" onclick="exportICS()">Download dose reminders (.ics)</button>
 </section>
 <!-- ===== BODY SCAN ===== -->
@@ -338,7 +338,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 /* Patient app. Doses are set by the clinic in program.html; patients only see and log their own (enforced by the database). */
 var sb=supabase.createClient("https://fmpgaggrxnuypvsqhfan.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtcGdhZ2dyeG51eXB2c3FoZmFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM2Mzk0NDEsImV4cCI6MjA5OTIxNTQ0MX0.7r6PW2BGOUWtNcZW87G6z_yE5VP3OhQuDQDccAcqK1k",{auth:{persistSession:true,autoRefreshToken:true,storageKey:"alphaprogram_auth"}});
 var ME=null,PT=null,DB=blank(),SHOWN_DAYS=370;
-function blank(){return {meds:[],logs:[],scans:[],reqs:[],refs:[]}}
+function blank(){return {supply:[],meds:[],logs:[],scans:[],reqs:[],refs:[]}}
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
 function iso(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -347,18 +347,26 @@ function fmtDate(s){return parseISO(s).toLocaleDateString(undefined,{month:'shor
 function fmtTime(t){var p=t.split(':'),h=+p[0],ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+p[1]+' '+ap}
 function daysBetween(a,b){return Math.round((parseISO(b)-parseISO(a))/864e5)}
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._x);t._x=setTimeout(function(){t.classList.remove('on')},1800)}
+/* ---------- on/off cycles (shared by the patient app and the staff portal) ----------
+   cycles = [{from,on,off,by,ok}]: the last entry whose from <= a date applies, so a change never rewrites past days. */
+function cycleAt(cycles,ds){var e=null;(cycles||[]).forEach(function(c){if(c.from<=ds&&(!e||c.from>=e.from))e=c});if(!e||!e.on)return null;
+  var len=e.on+e.off,k=daysBetween(e.from,ds),pos=k%len,on=pos<e.on;return {on:on,day:on?pos+1:pos-e.on+1,of:on?e.on:e.off,left:on?e.on-pos:len-pos,n:Math.floor(k/len)+1,e:e}}
+function cycleLast(cycles){return (cycles||[]).slice().sort(function(a,b){return a.from<b.from?-1:1}).pop()||null}
+function cycleUnit(n){return n%7===0?(n/7)+(n===7?" week":" weeks"):n+(n===1?" day":" days")}
+function cycleText(e){return cycleUnit(e.on)+" on / "+cycleUnit(e.off)+" off"}
 /* ---------- the clinic's protocol, in this app's terms ---------- */
 var SITES_IM=['Left delt','Right delt','Left quad','Right quad','Left ventroglute','Right ventroglute','Left glute','Right glute'];
 var SITES_SQ=['Left abdomen','Right abdomen','Left thigh','Right thigh'];
 function toMed(p){
   var f={daily:'daily',every_n_days:'everyN',weekdays:'days',weekly:'days'}[p.schedule_type]||'daily';
   return {id:p.id,name:p.medication,phase:p.phase_label||'',form:p.route||'',dose:p.dose_amount==null?'':String(p.dose_amount),unit:p.dose_amount==null?'':(p.dose_unit||''),vol:p.volume_ml,
-    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,
+    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,cycles:p.cycles||[],canCycle:p.patient_cycle!==false,amt:p.dose_amount==null?null:+p.dose_amount,
     sites:/intramuscular/i.test(p.route||'')?SITES_IM:/subcutaneous/i.test(p.route||'')?SITES_SQ:null};
 }
 function doseTxt(m){return [m.dose?m.dose+' '+m.unit:'',m.vol?'draw '+m.vol+' mL':''].filter(Boolean).join(' · ')}
 function dueOn(med,ds){
   if(med.paused||ds<med.start||(med.end&&ds>med.end))return false;
+  var c=cycleAt(med.cycles,ds);if(c&&!c.on)return false;
   if(med.freq==='daily')return true;
   if(med.freq==='days')return med.days.indexOf(parseISO(ds).getDay())>-1;
   if(med.freq==='everyN')return daysBetween(med.start,ds)%med.n===0;
@@ -388,6 +396,7 @@ async function logDose(key,status){
     DB.logs=DB.logs.filter(function(l){return l.key!==key});DB.logs.push(toLog(r.data));render();
     toast(status==='taken'?('Logged'+(row.site?': '+row.site:'')):'Marked skipped');
     sb.from('program_activity').insert({patient_id:PT.id,event:'dose'}).then(function(){});
+    await loadSupply();
   }catch(e){toast('Not saved. Check your connection and try again.')}
   delete saving[key];
 }
@@ -403,7 +412,7 @@ async function untake(key){
   var l=logOf(key);if(!l)return;
   var r=await sb.from('program_dose_logs').delete().eq('id',l.id);
   if(r.error){toast('Not saved. Check your connection and try again.');return}
-  DB.logs=DB.logs.filter(function(x){return x.key!==key});render();toast('Undone');
+  DB.logs=DB.logs.filter(function(x){return x.key!==key});render();toast('Undone');loadSupply();
 }
 function doseRow(s,showDate){
   var l=logOf(s.key),t=l&&l.status==='taken',sk=l&&!t,now=new Date(),over=!l&&slotAt(s)<now,fut=s.date>iso();
@@ -422,11 +431,55 @@ function renderToday(){
   $('s-streak').textContent=streak();
   $('dueList').innerHTML=slots.length?slots.map(function(s){return doseRow(s)}).join(''):'<div class="empty">'+(DB.meds.length?'No doses scheduled today.':'The clinic has not set up your protocol yet.')+'</div>';
   var best=null;
-  for(var i=0;i<60&&!best;i++)slotsOn(addD(i)).forEach(function(s){if(!best&&/injection/i.test(s.med.form)&&!logOf(s.key))best=s});
+  for(var i=0;i<120&&!best;i++)slotsOn(addD(i)).forEach(function(s){if(!best&&/injection/i.test(s.med.form)&&!logOf(s.key))best=s});
   var dd=best?daysBetween(iso(),best.date):0;
-  $('nextshot').innerHTML=best?'<div class="card dark" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><div><div class="muted">Next injection</div><div style="font-weight:600;font-size:16px;margin-top:2px">'+esc(best.med.name)+'</div><div class="muted">'+(best.med.sites?nextSite(best.med)+' · ':'')+fmtTime(best.time)+'</div></div><div style="text-align:right"><div class="dsp" style="font-size:30px;font-weight:700;color:#EF4040;line-height:1">'+(dd===0?'Today':dd===1?'Tmrw':dd+'d')+'</div><div class="muted">'+fmtDate(best.date)+'</div></div></div>':'';
+  $('nextshot').innerHTML=alertCards()+(best?'<div class="card dark" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><div><div class="muted">Next injection</div><div style="font-weight:600;font-size:16px;margin-top:2px">'+esc(best.med.name)+'</div><div class="muted">'+(best.med.sites?nextSite(best.med)+' · ':'')+fmtTime(best.time)+'</div></div><div style="text-align:right"><div class="dsp" style="font-size:30px;font-weight:700;color:#EF4040;line-height:1">'+(dd===0?'Today':dd===1?'Tmrw':dd+'d')+'</div><div class="muted">'+fmtDate(best.date)+'</div></div></div>':'');
   var miss=[];for(var k=7;k>0;k--)miss=miss.concat(slotsOn(addD(-k)).filter(function(s){return !logOf(s.key)}));
   $('missed').innerHTML=miss.length?'<div class="sechead"><h2>Missed this week</h2>'+(miss.length>1?'<button class="act" onclick="skipMissed()">Skip all '+miss.length+'</button>':'')+'</div><p class="muted" style="margin:0 0 8px">Do not double up to catch up without asking the clinic.</p>'+miss.map(function(s){return doseRow(s,true)}).join(''):'';
+}
+async function loadSupply(){if(!DB.supply.length)return;var r=await sb.from('program_supply_left').select('*').eq('patient_id',PT.id).order('medication');if(!r.error&&PT){DB.supply=r.data;render()}}
+/* ---------- supply countdown ---------- */
+function usePer(m,unit){return unit==='doses'?1:unit==='mL'?+m.vol||0:unit===m.unit?m.amt||0:0}
+function supplyOf(name){return DB.supply.filter(function(x){return x.medication===name})[0]||null}
+/* walk the schedule forward until a dose is not covered */
+function supplyInfo(name){
+  var s=supplyOf(name);if(!s)return null;
+  var left=+s.left_qty,n=0,ms=DB.meds.filter(function(m){return m.name===name}),none=true;
+  for(var i=0;i<366;i++){var ds=addD(i),sl=[];ms.forEach(function(m){sl=sl.concat(slotsFor(m,ds))});sl.sort(function(a,b){return a.time<b.time?-1:1});
+    for(var j=0;j<sl.length;j++){if(logOf(sl[j].key))continue;var u=usePer(sl[j].med,s.unit);if(!u)continue;none=false;if(left+1e-9<u)return {s:s,doses:n,out:ds,days:i};left-=u;n++}}
+  return {s:s,doses:n,out:null,days:null,none:none};
+}
+function num(n){return String(Math.round(+n*100)/100)}
+function supplyTxt(x){return num(x.s.left_qty)+(x.s.unit==='doses'?(+x.s.left_qty===1?' dose':' doses'):' '+x.s.unit)+' left'+(x.s.unit!=='doses'&&!x.none?' · '+x.doses+(x.doses===1?' dose':' doses'):'')+(x.out?(x.days===0?' · not enough for the next dose':' · runs out '+fmtDate(x.out)):x.none?'':' · covers everything scheduled')}
+function medNames(){var t=iso();return DB.meds.filter(function(m){return !m.paused&&(!m.end||m.end>=t)}).map(function(m){return m.name}).filter(function(n,i,a){return a.indexOf(n)===i})}
+function alertCards(){
+  var t=iso(),h='';
+  DB.meds.forEach(function(m){if(m.paused||m.start>t||(m.end&&m.end<t))return;var c=cycleAt(m.cycles,t);if(!c||c.left>(c.on?2:1))return;
+    h+='<div class="card" style="margin-top:12px;border-left:4px solid '+(c.on?'var(--warn)':'var(--good)')+'"><div style="font-weight:700;color:'+(c.on?'#8A5B00':'#1F7A44')+'">'+(c.on?'Cycle ending':'Cycle restarting')+'</div><div style="margin-top:6px"><b>'+esc(m.name)+'</b><div class="muted">'+(c.on?(c.left===1?'Today':'Tomorrow')+' is the last day on, then '+cycleUnit(c.e.off)+' off.':'Rest period ends today. Resume tomorrow, '+cycleUnit(c.e.on)+' on.')+'</div></div></div>'});
+  var low=medNames().map(function(n){return [n,supplyInfo(n)]}).filter(function(x){return x[1]&&x[1].out&&x[1].days<=10});
+  if(low.length)h+='<div class="card" style="margin-top:12px;border-color:var(--red);border-left-width:4px"><div style="font-weight:700;color:#B42323">Time to reorder</div>'+low.map(function(x){var asked=DB.reqs.some(function(r){return r.item===x[0]&&['new','reviewing','approved','ready'].indexOf(r.status)>-1});
+    return '<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><div style="flex:1"><b>'+esc(x[0])+'</b><div class="muted">'+esc(supplyTxt(x[1]))+'</div></div>'+(asked?'<span class="tagp g">Requested</span>':'<button class="pill take" data-n="'+esc(x[0])+'" onclick="askSheet(\'refill\',this.dataset.n)">Request refill</button>')+'</div>'}).join('')+'</div>';
+  return h;
+}
+function supplySheet(name){
+  var ms=DB.meds.filter(function(m){return m.name===name}),s=supplyOf(name),u=['doses'];ms.forEach(function(m){if(m.amt&&m.unit&&u.indexOf(m.unit)<0)u.push(m.unit);if(m.vol&&u.indexOf('mL')<0)u.push('mL')});
+  sheet('Supply on hand','<p style="margin:4px 0 0;font-weight:600">'+esc(name)+'</p><p class="muted" style="margin:4px 0 0">Enter what you have right now. It counts down each time you log a dose, and we tell you when to reorder.</p><div class="row"><div><label for="u-q">I have</label><input id="u-q" inputmode="decimal" value="'+(s?num(s.left_qty):'')+'"></div><div><label for="u-u">Counted in</label><select id="u-u">'+u.map(function(x){return '<option'+(s&&s.unit===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select></div></div><button class="btn" id="u-go">Save</button>'+(s?'<button class="btn quiet" id="u-rm">Stop tracking supply</button>':''));
+  $('u-go').onclick=async function(){var v=$('u-q').value.trim();if(!/^\d+(\.\d+)?$/.test(v)||+v>100000){toast('Enter a number');return}this.disabled=true;
+    var r=await sb.from('program_supply').upsert({patient_id:PT.id,medication:name,qty:+v,unit:$('u-u').value},{onConflict:'patient_id,medication'});if(r.error){this.disabled=false;toast('Not saved. Try again.');return}closeSheet();await load();render();toast('Supply saved')};
+  if($('u-rm'))$('u-rm').onclick=async function(){var r=await sb.from('program_supply').delete().eq('patient_id',PT.id).eq('medication',name);if(r.error){toast('Not saved. Try again.');return}closeSheet();await load();render()};
+}
+function cycleSheet(id){
+  var m=DB.meds.filter(function(x){return x.id===id})[0],e=cycleLast(m.cycles),has=e&&e.on,on=has?e.on:28,off=has?e.off:28,wk=on%7===0&&off%7===0;
+  sheet('On/off cycle','<p style="margin:4px 0 0;font-weight:600">'+esc(m.name)+'</p><p class="muted" style="margin:4px 0 0">Set this only the way your clinician told you. It changes which days you take it, never the dose. The clinic will see the change.</p><div class="chips" style="margin-top:12px">'+[[28,28],[56,28],[35,14],[5,2]].map(function(c){return '<button class="chip" data-c="'+c+'">'+cycleText({on:c[0],off:c[1]})+'</button>'}).join('')+'</div><div class="row"><div><label for="c-on">Take for</label><input id="c-on" inputmode="numeric"></div><div><label for="c-off">Then off for</label><input id="c-off" inputmode="numeric"></div><div><label for="c-u">Unit</label><select id="c-u"><option value="7">weeks</option><option value="1">days</option></select></div></div><label for="c-f">First day on</label><input type="date" id="c-f" value="'+iso()+'"><p class="muted" id="c-e"></p><button class="btn" id="c-go">Save cycle</button>'+(has?'<button class="btn quiet" id="c-rm">Remove cycle</button>':''));
+  function fill(a,b){var w=a%7===0&&b%7===0;$('c-u').value=w?'7':'1';$('c-on').value=w?a/7:a;$('c-off').value=w?b/7:b;echo()}
+  function get(){var u=+$('c-u').value,a=+$('c-on').value,b=+$('c-off').value,f=$('c-f').value;return Number.isInteger(a)&&Number.isInteger(b)&&a>0&&b>0&&a*u<=365&&b*u<=365&&f?{on:a*u,off:b*u,f:f}:null}
+  function pl(f,n){var d=parseISO(f);d.setDate(d.getDate()+n);return fmtDate(iso(d))}
+  function echo(){var c=get();$('c-e').textContent=c?'On from '+fmtDate(c.f)+' through '+pl(c.f,c.on-1)+', off until you resume '+pl(c.f,c.on+c.off)+'. Then it repeats.':'Enter whole numbers, up to a year each.'}
+  fill(on,off);['c-on','c-off','c-u','c-f'].forEach(function(x){$(x).oninput=echo});
+  [].forEach.call($('sheetBody').querySelectorAll('[data-c]'),function(b){b.onclick=function(){var c=b.dataset.c.split(',');fill(+c[0],+c[1])}});
+  async function put(f,a,b,msg){var r=await sb.rpc('program_set_cycle',{p_protocol:id,p_from:f,p_on:a,p_off:b});if(r.error){toast(/start date/.test(r.error.message)?'Pick a start date within a year':'Not saved. Try again or call the clinic.');return}closeSheet();await load();render();toast(msg)}
+  $('c-go').onclick=function(){var c=get();if(!c){toast('Check the numbers');return}put(c.f,c.on,c.off,'Cycle saved')};
+  if($('c-rm'))$('c-rm').onclick=function(){put(iso(),null,null,'Cycle removed')};
 }
 function skipMissed(){
   var rows=[];for(var k=7;k>0;k--)slotsOn(addD(-k)).forEach(function(s){if(!logOf(s.key))rows.push({patient_id:PT.id,protocol_id:s.med.id,scheduled_date:s.date,scheduled_time:s.time,status:'skipped',taken_at:new Date().toISOString(),logged_by:ME.id})});
@@ -435,9 +488,15 @@ function skipMissed(){
 function adherence30(){var exp=0,got=0,now=new Date();for(var i=0;i<30;i++)slotsOn(addD(-i)).forEach(function(s){var t=isTaken(s.key);if(t||slotAt(s)<=now){exp++;if(t)got++}});return exp?Math.round(got/exp*100):null}
 function streak(){var n=0;for(var i=0;i<365;i++){var sl=slotsOn(addD(-i));if(!sl.length)continue;if(sl.every(function(s){return isTaken(s.key)}))n++;else if(i>0)break}return n}
 function freqText(m){return m.freq==='daily'?'Every day':m.freq==='everyN'?(m.n===2?'Every other day':'Every '+m.n+' days'):m.days.slice().sort().map(function(d){return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]}).join(', ')}
+function cycleLine(m,st){
+  var e=cycleLast(m.cycles);if(!e||!e.on)return '';
+  var c=cycleAt(m.cycles,iso());
+  return '<div class="muted" style="margin-top:4px"><b>'+(st&&st.indexOf('Starts')!==0?'':!c||e.from>iso()?'Cycle starts '+fmtDate(e.from):c.on?'ON: day '+c.day+' of '+c.of:'OFF: rest day '+c.day+' of '+c.of+', resumes in '+c.left+(c.left===1?' day':' days'))+'</b> · '+cycleText(e)+'</div>';
+}
 function medCard(m){
   var t=iso(),st=m.paused?'Stopped':m.end&&m.end<t?'Finished':m.start>t?'Starts '+fmtDate(m.start):'';
-  return '<div class="card"'+(m.paused||(m.end&&m.end<t)?' style="opacity:.6"':'')+'><div style="font-weight:700;font-size:16px">'+esc(m.name)+(m.phase?'<span class="tagp">'+esc(m.phase)+'</span>':'')+(st?'<span class="tagp '+(m.start>t?'w':'')+'">'+st+'</span>':'')+'</div><div class="muted" style="margin-top:3px">'+esc([doseTxt(m),m.form].filter(Boolean).join(' · '))+'</div><div class="muted">'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+'</div>'+(m.end&&!st?'<div class="muted">Through '+fmtDate(m.end)+'</div>':'')+(!st&&m.sites?'<div class="muted">Rotating sites · next: '+nextSite(m)+'</div>':'')+(m.notes?'<div style="margin-top:6px;font-size:13.5px;white-space:pre-wrap">'+esc(m.notes)+'</div>':'')+'</div>';
+  return '<div class="card"'+(m.paused||(m.end&&m.end<t)?' style="opacity:.6"':'')+'><div style="font-weight:700;font-size:16px">'+esc(m.name)+(m.phase?'<span class="tagp">'+esc(m.phase)+'</span>':'')+(st?'<span class="tagp '+(m.start>t?'w':'')+'">'+st+'</span>':'')+'</div><div class="muted" style="margin-top:3px">'+esc([doseTxt(m),m.form].filter(Boolean).join(' · '))+'</div><div class="muted">'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+'</div>'+(m.end&&!st?'<div class="muted">Through '+fmtDate(m.end)+'</div>':'')+(!st&&m.sites?'<div class="muted">Rotating sites · next: '+nextSite(m)+'</div>':'')+cycleLine(m,st)+(m.notes?'<div style="margin-top:6px;font-size:13.5px;white-space:pre-wrap">'+esc(m.notes)+'</div>':'')
+    +(m.paused||(m.end&&m.end<t)?'':(function(){var x=supplyInfo(m.name),c=cycleLast(m.cycles);return (x?'<div class="muted" style="margin-top:4px"><b'+(x.out&&x.days<=10?' style="color:#B42323"':'')+'>'+esc(supplyTxt(x))+'</b></div>':'')+'<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="pill" data-n="'+esc(m.name)+'" onclick="supplySheet(this.dataset.n)">'+(x?'Update supply':'Track supply')+'</button>'+(m.canCycle?'<button class="pill" onclick="cycleSheet(\''+m.id+'\')">'+(c&&c.on?'Change cycle':'Set on/off cycle')+'</button>':'')+'</div>'})())+'</div>';
 }
 var RL={new:['Sent','w'],reviewing:['Being reviewed','w'],approved:['Approved','g'],ready:['Ready for pickup','g'],declined:['Not approved','r'],done:['Completed',''],cancelled:['Cancelled','']};
 function renderMeds(){
@@ -712,6 +771,13 @@ function icsStamp(d){return iso(d).replace(/-/g,'')+'T'+String(d.getHours()).pad
 function exportICS(){
   var t=iso(),L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Alpha Performance//Protocol//EN','CALSCALE:GREGORIAN'],n=0;
   DB.meds.filter(function(m){return !m.paused&&(!m.end||m.end>=t)}).forEach(function(m){
+    if(m.cycles.length){ /* a cycle has no calendar rule: write out the next 6 months day by day */
+      var was=null,stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+      for(var q=0;q<183;q++){var ds=addD(q),c=cycleAt(m.cycles,ds),onNow=!c||c.on;
+        slotsFor(m,ds).forEach(function(s){n++;L.push('BEGIN:VEVENT','UID:'+m.id+ds+s.time.replace(':','')+'@alphaperformance','DTSTAMP:'+stamp,'DTSTART:'+icsStamp(slotAt(s)),'DURATION:PT10M','SUMMARY:'+icsEsc(m.name+(doseTxt(m)?', '+doseTxt(m):'')),'DESCRIPTION:'+icsEsc(m.notes||'Alpha Performance protocol'),'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:'+icsEsc('Dose due: '+m.name),'END:VALARM','END:VEVENT')});
+        if(was!==null&&was!==onNow&&ds>=m.start&&(!m.end||ds<=m.end))L.push('BEGIN:VEVENT','UID:'+m.id+'cycle'+ds+'@alphaperformance','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+ds.replace(/-/g,''),'SUMMARY:'+icsEsc((onNow?'Resume ':'Rest period starts: ')+m.name),'BEGIN:VALARM','TRIGGER:-PT12H','ACTION:DISPLAY','DESCRIPTION:'+icsEsc((onNow?'Resume ':'Rest period starts tomorrow: ')+m.name),'END:VALARM','END:VEVENT');
+        was=onNow}
+      return}
     var first=null;for(var i=0;i<400&&!first;i++){var d=parseISO(m.start>t?m.start:t);d.setDate(d.getDate()+i);if(dueOn(m,iso(d)))first=iso(d)}
     if(!first)return;
     m.times.forEach(function(tm){
@@ -730,7 +796,7 @@ function providerReport(){
   var miss=[];for(var i=30;i>0;i--)slotsOn(addD(-i)).forEach(function(s){if(!isTaken(s.key))miss.push(fmtDate(s.date)+' '+s.med.name+(logOf(s.key)?' (skipped)':''))});
   var a=adherence30();
   w.document.write('<html><head><meta charset="utf-8"><title>Visit summary</title><style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#15181D;margin:28px;font-size:13px}h1{font-size:20px;margin:0}h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;margin:22px 0 6px;color:#6B7280;border-bottom:2px solid #EF4040;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:5px 4px;text-align:left;font-size:12px}th{color:#6B7280}</style></head><body><h1>ALPHA <span style="color:#EF4040">PERFORMANCE</span></h1><p><b>'+esc(PT.name)+'</b> · Prepared '+new Date().toLocaleDateString()+'<br>30-day adherence: <b>'+(a===null?'no doses yet':a+'%')+'</b> · Current streak: '+streak()+' days</p><h2>Protocol</h2><table><tr><th>Medication</th><th>Dose</th><th>Schedule</th><th>Dates</th></tr>'
-   +DB.meds.map(function(m){return '<tr><td>'+esc(m.name)+(m.paused?' (stopped)':'')+'</td><td>'+esc(doseTxt(m))+'</td><td>'+freqText(m)+' at '+m.times.map(fmtTime).join(', ')+'</td><td>'+m.start+(m.end?' to '+m.end:' on')+'</td></tr>'}).join('')+'</table><h2>Body composition (ShapeScale)</h2><table><tr><th>Date</th><th>Readings</th></tr>'
+   +DB.meds.map(function(m){return '<tr><td>'+esc(m.name)+(m.paused?' (stopped)':'')+'</td><td>'+esc(doseTxt(m))+'</td><td>'+freqText(m)+' at '+m.times.map(fmtTime).join(', ')+(cycleLast(m.cycles)&&cycleLast(m.cycles).on?', '+cycleText(cycleLast(m.cycles)):'')+'</td><td>'+m.start+(m.end?' to '+m.end:' on')+'</td></tr>'}).join('')+'</table><h2>Body composition (ShapeScale)</h2><table><tr><th>Date</th><th>Readings</th></tr>'
    +sortedScans().map(function(x){return '<tr><td>'+x.date+'</td><td>'+esc(SCAN.filter(function(m){return x[m.k]}).map(function(m){return m.n+' '+x[m.k]+(m.u?' '+m.u:'')}).join(' · '))+'</td></tr>'}).join('')+'</table><h2>Doses not taken (last 30 days)</h2><p>'+(esc(miss.join(' · '))||'None recorded.')+'</p><p style="margin-top:26px;color:#6B7280;font-size:11px">Patient-reported data. Alpha Performance · 631-675-0516</p></body></html>');
   w.document.close();setTimeout(function(){w.print()},400);
 }
@@ -762,9 +828,10 @@ async function load(){
       pageAll(function(){return sb.from('program_dose_logs').select('*').eq('patient_id',id).gte('scheduled_date',addD(-SHOWN_DAYS)).order('id')}),
       pageAll(function(){return sb.from('program_scans').select('*').eq('patient_id',id).order('id')}),
       pageAll(function(){return sb.from('program_requests').select('*').eq('patient_id',id).order('created_at',{ascending:false}).order('id')}),
-      pageAll(function(){return sb.from('program_reference').select('*').eq('visible',true).order('sort').order('name')})]);
+      pageAll(function(){return sb.from('program_reference').select('*').eq('visible',true).order('sort').order('name')}),
+      pageAll(function(){return sb.from('program_supply_left').select('*').eq('patient_id',id).order('medication')})]);
   }catch(e){$('netBar').textContent='Could not reach the clinic. What you see may be out of date.';$('netBar').style.display='';$('syncState').innerHTML='<span class="syncdot err"></span>Offline';return false}
-  DB={meds:r[0].map(toMed),logs:r[1].map(toLog),scans:r[2].map(toScan),reqs:r[3],refs:r[4]};
+  DB={meds:r[0].map(toMed),logs:r[1].map(toLog),scans:r[2].map(toScan),reqs:r[3],refs:r[4],supply:r[5]};
   $('netBar').style.display='none';$('syncState').innerHTML='<span class="syncdot ok"></span>Up to date';return true;
 }
 function render(){
