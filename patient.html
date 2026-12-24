@@ -513,8 +513,10 @@ function askSheet(kind,pick){
   sheet(kind==='refill'?'Request a refill':'Ask about something new','<label for="q-i">Medication</label><select id="q-i">'+names.map(function(n){return '<option'+(n===pick?' selected':'')+'>'+esc(n)+'</option>'}).join('')+'</select><label for="q-n">'+(kind==='refill'?'Side effects, or how much is left':'Why you are interested, health changes, other medication')+'</label><textarea id="q-n" maxlength="1000"></textarea><p class="muted">This sends a request to the clinic. It is not a prescription or an order, and you are not charged.</p><button class="btn" id="q-go">Send request</button>');
   $('q-go').onclick=async function(){var b=this;b.disabled=true;var r=await sb.from('program_requests').insert({patient_id:PT.id,kind:kind,item:$('q-i').value,patient_note:$('q-n').value.trim()||null});
     if(r.error){b.disabled=false;toast(r.error.code==='23505'?'You already have an open request for that':'Not sent. Try again or call the clinic.');return}
-    closeSheet();await load();render();go('meds');toast('Request sent')};
+    notifyStaff();closeSheet();await load();render();go('meds');toast('Request sent')};
 }
+/* tell staff devices that something is waiting; the request itself is already saved */
+async function notifyStaff(){try{var t=(await sb.auth.getSession()).data.session;fetch("https://fmpgaggrxnuypvsqhfan.supabase.co/functions/v1/program-push",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",Authorization:"Bearer "+t.access_token},body:'{"action":"request"}'}).catch(function(){})}catch(e){}}
 function renderLearn(){
   var q=$('lq').value.trim().toLowerCase(),cat='',h='';
   DB.refs.filter(function(r){return !q||(r.name+' '+r.category+' '+r.summary).toLowerCase().indexOf(q)>-1}).forEach(function(r){

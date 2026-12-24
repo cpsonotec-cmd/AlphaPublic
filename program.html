@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#11151C">
 <title>Alpha Performance Program</title>
+<link rel="manifest" href="program.webmanifest">
+<link rel="apple-touch-icon" href="alpha-icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Alpha Staff">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -293,7 +296,7 @@ $("liBtn").onclick=async function(){
 $("liPw").addEventListener("keydown",function(e){if(e.key==="Enter")$("liBtn").click()});
 $("liForgot").onclick=async function(e){e.preventDefault();var email=$("liEmail").value.trim();if(!email){toast("Type your email first");return}
   var r=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});toast(r.error?r.error.message:"If that email has a login, a reset link is on its way")};
-$("outBtn").onclick=$("noOut").onclick=async function(){await sb.auth.signOut();me=null;role=null;location.hash="";show("loginView")};
+$("outBtn").onclick=$("noOut").onclick=async function(){if(role)await pushOff();pushState="";await sb.auth.signOut();me=null;role=null;location.hash="";show("loginView")};
 
 async function boot(){
   var s=await sb.auth.getSession();
@@ -684,12 +687,39 @@ function wireReqs(){
     var prev=pProtos(r.patient_id).filter(function(x){return x.medication===r.item}).pop();
     if(prev)editProto(prev,r.patient_id);else editProto({medication:r.item,dose_unit:"mg",route:ROUTES[0],schedule_type:"daily",interval_days:2,weekdays:[1,3,5],times:["08:00"],start_date:todayISO(),active:true},r.patient_id,true)}});
 }
+/* ---------- alerts on this device ---------- */
+var pushState="";
+function pushOk(){return "serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window}
+async function pushSub(){if(!pushOk())return null;var r=await navigator.serviceWorker.getRegistration("program-sw.js");return r&&r.active&&/program-sw\.js/.test(r.active.scriptURL)?r.pushManager.getSubscription():null}
+async function callPush(b){var t=(await sb.auth.getSession()).data.session,r=await fetch(SB_URL+"/functions/v1/program-push",{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+(t&&t.access_token)},body:JSON.stringify(b)}),j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.error||"Server "+r.status);return j}
+async function pushRefresh(){
+  if(!pushOk())pushState=/iPhone|iPad/.test(navigator.userAgent)?"ios":"none";
+  else if(Notification.permission==="denied")pushState="denied";
+  else{var s=await pushSub().catch(function(){return null}),on=false;if(s){var r=await sb.from("program_push").select("endpoint").eq("endpoint",s.endpoint).maybeSingle();on=!!r.data}pushState=on?"on":"off"}
+  drawAlerts();
+}
+function drawAlerts(){
+  var e=$("alertBox");if(!e)return;
+  var t={ios:"On iPhone or iPad, first tap Share, then Add to Home Screen, and open the portal from that icon. Then turn on alerts here.",none:"This browser cannot show alerts. Use Chrome, Edge or Safari.",denied:"Alerts are blocked for this site. Allow notifications in the browser settings, then refresh.",on:"This device gets an alert when a patient sends a request.",off:"Get an alert on this device when a patient sends a request."}[pushState]||"Checking";
+  e.innerHTML='<div class="row"><div class="grow"><b>Alerts</b> '+(pushState==="on"?'<span class="pill good">On</span>':"")+'<div class="small muted">'+t+'</div></div>'+(pushState==="off"?'<button class="btn sm" id="pOn">Turn on alerts</button>':pushState==="on"?'<button class="btn ghost sm" id="pTest">Send a test</button><button class="btn ghost sm" id="pOff">Turn off</button>':"")+'</div>';
+  if($("pOn"))$("pOn").onclick=async function(){this.disabled=true;try{
+      if(await Notification.requestPermission()!=="granted"){await pushRefresh();return}
+      var key=(await callPush({action:"key"})).key;await navigator.serviceWorker.register("program-sw.js");var reg=await navigator.serviceWorker.ready;
+      var raw=atob(key.replace(/-/g,"+").replace(/_/g,"/")),k=Uint8Array.from(raw,function(c){return c.charCodeAt(0)});
+      var old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe();
+      var s=(await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k})).toJSON();
+      var r=await sb.from("program_push").insert({endpoint:s.endpoint,p256dh:s.keys.p256dh,auth:s.keys.auth});if(r.error)throw r.error;
+      toast("Alerts are on. Send a test to check.")}catch(e){toast("Could not turn on alerts: "+(e.message||e))}pushRefresh()};
+  if($("pTest"))$("pTest").onclick=async function(){this.disabled=true;try{var j=await callPush({action:"test"});toast(j.sent?"Test sent. It should appear in a few seconds.":"The test did not go through"+(j.errors&&j.errors[0]?" ("+j.errors[0]+")":""))}catch(e){toast(e.message)}drawAlerts()};
+  if($("pOff"))$("pOff").onclick=async function(){await pushOff();toast("Alerts are off on this device");pushRefresh()};
+}
+async function pushOff(){try{var s=await pushSub();if(s){await sb.from("program_push").delete().eq("endpoint",s.endpoint);await s.unsubscribe()}}catch(e){}}
 function renderRequests(){
   var open=A.reqs.filter(function(r){return REQ_OPEN.indexOf(r.status)>=0}),closed=A.reqs.filter(function(r){return REQ_OPEN.indexOf(r.status)<0});
   open.sort(function(a,b){return (a.status==="new"?0:1)-(b.status==="new"?0:1)||(a.created_at<b.created_at?-1:1)});
   var h='<div class="card"><h2>Open requests</h2><p class="muted small" style="margin-top:0">A request is not an order. A clinician must approve it before anything is dispensed.</p>'+(open.length?'<div class="list">'+open.map(reqRow).join("")+'</div>':'<div class="empty">No open requests.</div>')+'</div>';
   if(closed.length)h+='<div class="card"><h2>Closed</h2><div class="list">'+(A.reqAll?closed:closed.slice(0,10)).map(reqRow).join("")+'</div>'+(closed.length>10&&!A.reqAll?'<button class="btn ghost sm" id="rqAll" style="margin-top:10px">Show all '+closed.length+'</button>':"")+'</div>';
-  $("main").innerHTML=h;wireReqs();if($("rqAll"))$("rqAll").onclick=function(){A.reqAll=true;render()};
+  $("main").innerHTML='<div class="card" id="alertBox"></div>'+h;drawAlerts();if(!pushState)pushRefresh();wireReqs();if($("rqAll"))$("rqAll").onclick=function(){A.reqAll=true;render()};
 }
 function reqSheet(r){
   var p=A.patients.filter(function(x){return x.id===r.patient_id})[0]||{name:""};

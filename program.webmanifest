@@ -1,0 +1,21 @@
+{
+ "name": "Alpha Staff Portal",
+ "short_name": "Alpha Staff",
+ "start_url": "program.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#11151C",
+ "theme_color": "#11151C",
+ "icons": [
+  {
+   "src": "alpha-icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "alpha-icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
