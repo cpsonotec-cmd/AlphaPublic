@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#15181D">
+<title>Alpha Performance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E7E9EC; --ink:#15181D; --red:#EF4040; --card:#15181D;
+  --line:#D3D7DD; --muted:#6B7280; --good:#2E9E5B; --warn:#D08A00;
+  --radius:14px;
+  --pad:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:16px; line-height:1.45;
+  padding-bottom:calc(76px + env(safe-area-inset-bottom));
+  -webkit-text-size-adjust:100%;
+}
+h1,h2,h3,.dsp{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+button,input,select,textarea{font-family:inherit;font-size:16px}
+button{cursor:pointer;border:none;background:none;color:inherit}
+.wrap{max-width:640px;margin:0 auto;padding:0 var(--pad)}
+
+/* Header */
+header{
+  background:var(--card); color:#fff;
+  padding:calc(14px + env(safe-area-inset-top)) 0 16px;
+  border-bottom:3px solid var(--red);
+}
+.brandrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-size:19px;font-weight:700}
+.brand em{color:var(--red);font-style:normal}
+.tag{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#8A929E;margin-top:2px}
+.hgreet{margin-top:14px;font-size:26px;font-weight:700}
+.hsub{color:#9AA2AE;font-size:13px;margin-top:2px}
+
+/* Layout */
+main{padding-top:16px}
+.view{display:none}
+.view.on{display:block}
+.sechead{display:flex;align-items:baseline;justify-content:space-between;margin:22px 0 10px}
+.sechead h2{font-size:15px;text-transform:uppercase;letter-spacing:.1em}
+.sechead .act{color:var(--red);font-weight:600;font-size:14px}
+
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:10px}
+.card.dark{background:var(--card);border-color:var(--card);color:#fff}
+.muted{color:var(--muted);font-size:13px}
+.dark .muted{color:#9AA2AE}
+
+/* Dose rows */
+.dose{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:8px}
+.dose.overdue{border-color:var(--red);box-shadow:inset 3px 0 0 var(--red)}
+.dose.done{opacity:.55}
+.dose .info{flex:1;min-width:0}
+.dose .nm{font-weight:600;font-size:15px}
+.dose .nm s{color:var(--muted)}
+.dose .mt{font-size:12.5px;color:var(--muted);margin-top:1px}
+.pill{border:1.5px solid var(--ink);border-radius:999px;padding:8px 14px;font-weight:600;font-size:13px;white-space:nowrap}
+.pill.take{background:var(--ink);color:#fff}
+.pill.undo{border-color:var(--line);color:var(--muted)}
+.tick{width:26px;height:26px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center;font-size:14px;flex:none}
+
+/* Stats */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+.stat .v{font-family:"Space Grotesk",sans-serif;font-size:26px;font-weight:700;line-height:1}
+.stat .l{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-top:6px}
+.stat.dark{background:var(--card);color:#fff;border-color:var(--card)}
+.stat.dark .l{color:#9AA2AE}
+.stat .v.red{color:var(--red)}
+
+/* Forms */
+label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;margin:12px 0 5px}
+input,select,textarea{
+  width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)
+}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--red);outline-offset:1px;border-color:transparent}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.btn{display:block;width:100%;background:var(--red);color:#fff;font-weight:700;padding:14px;border-radius:12px;text-align:center;margin-top:16px}
+.btn.ghost{background:none;color:var(--ink);border:1.5px solid var(--ink)}
+.btn.quiet{background:#fff;border:1px solid var(--line);color:var(--ink);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.chip{border:1.5px solid var(--line);border-radius:999px;padding:7px 13px;font-size:13.5px;font-weight:600;background:#fff}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* Tabs */
+nav{
+  position:fixed;left:0;right:0;bottom:0;background:var(--card);
+  display:flex;padding:8px 0 calc(8px + env(safe-area-inset-bottom));
+  border-top:1px solid #262B33;z-index:40
+}
+nav button{flex:1;color:#7D8794;font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:4px 0}
+nav button .ic{display:block;font-size:19px;margin-bottom:2px;line-height:1}
+nav button.on{color:#fff}
+nav button.on .ic{color:var(--red)}
+
+/* Sheet */
+.sheet{position:fixed;inset:0;background:rgba(10,12,15,.55);display:none;z-index:60;align-items:flex-end}
+.sheet.on{display:flex}
+.sheet .inner{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px var(--pad) calc(28px + env(safe-area-inset-bottom))}
+.sheet h3{font-size:20px;margin-bottom:2px}
+.sheetbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.x{font-size:26px;line-height:1;color:var(--muted);padding:0 6px}
+
+/* Chart */
+.chartbox{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px 10px 8px;margin-bottom:10px}
+.chartbox h4{margin:0 0 8px 4px;font-size:13px;font-family:"Space Grotesk",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+svg{display:block;width:100%;height:110px;overflow:visible}
+.empty{text-align:center;color:var(--muted);font-size:14px;padding:26px 12px;border:1px dashed var(--line);border-radius:var(--radius);background:#fff}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gate{position:fixed;inset:0;background:var(--card);z-index:100;display:none;overflow:auto}
+.gate.on{display:block}
+.gatebox{max-width:420px;margin:0 auto;padding:calc(48px + env(safe-area-inset-top)) 22px 40px}
+.gate label{margin-top:16px}
+.gate input{background:#1E222A;border-color:#333A45;color:#fff}
+.syncdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4B5563;margin-right:6px;vertical-align:middle}
+.syncdot.ok{background:var(--good)}.syncdot.busy{background:var(--warn)}.syncdot.err{background:var(--red)}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:8px;width:100%;text-align:left}
+.prow .adh{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:19px}
+.banner{background:var(--red);color:#fff;padding:9px 14px;font-size:13.5px;font-weight:600;text-align:center}
+body.ro .pill,body.ro .act{opacity:.4;pointer-events:none}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin:16px 0 12px}
+.dow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:6px}
+.dow span{text-align:center;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.day{aspect-ratio:1;border-radius:10px;background:#fff;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13.5px;font-weight:600;padding:0}
+.day.blank{background:none;border:none}
+.day.today{border-color:var(--ink);border-width:2px}
+.day.sel{background:var(--ink);color:#fff;border-color:var(--ink)}
+.day .dot{width:6px;height:6px;border-radius:50%;background:transparent}
+.day.sel .dot{outline:1px solid rgba(255,255,255,.5)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%}
+.dot.full{background:var(--good)}.dot.part{background:var(--warn)}
+.dot.miss{background:var(--red)}.dot.soon{background:#B4BAC3}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin:12px 2px 0;font-size:11.5px;color:var(--muted);font-weight:600}
+.legend span{display:flex;align-items:center;gap:5px}
+nav{overflow-x:auto;-webkit-overflow-scrolling:touch}
+nav button{min-width:64px}
+.modecard{display:flex;gap:10px;margin-bottom:10px}
+.modecard button{flex:1;background:#fff;border:1.5px solid var(--line);border-radius:var(--radius);padding:14px 12px;text-align:left}
+.modecard button[aria-pressed="true"]{border-color:var(--red);background:#fff;box-shadow:inset 0 0 0 1px var(--red)}
+.modecard b{display:block;font-family:"Space Grotesk",sans-serif;font-size:15px;margin-bottom:3px}
+.trow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.trow .tinput{flex:1}
+.trow .trm{width:40px;height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--muted);font-size:20px;line-height:1;flex:none}
+.scangrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.scard{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:11px 10px}
+.scard .sn{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;margin-bottom:5px;line-height:1.2;min-height:2.4em}
+.scard .sv{font-family:"Space Grotesk",sans-serif;font-size:21px;font-weight:700;line-height:1}
+.scard .su{font-size:11px;font-weight:500;color:var(--muted)}
+.scard .chg{font-size:11px;font-weight:700;margin-top:5px;color:var(--muted)}
+.scard .chg.up{color:var(--good)}.scard .chg.dn{color:var(--red)}
+.shot{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:10px;margin-bottom:10px;text-align:left}
+.shot img{width:44px;height:58px;object-fit:cover;border-radius:8px;flex:none}
+.shot span{font-weight:600;font-size:14px}
+.shotprev:empty{display:none}
+.shotprev{display:flex;align-items:center;gap:12px;margin-top:10px}
+.shotprev img{width:56px;height:74px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+#askBox{z-index:120}
+#askBox .askinner{background:var(--bg);width:100%;border-radius:20px 20px 0 0;padding:22px 18px calc(26px + env(safe-area-inset-bottom))}
+#askBox p{margin:0 0 4px;font-size:16px;font-weight:600}
+.catlist{margin-top:6px}
+.catlist:empty{display:none}
+.catrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;
+  background:#fff;border:1px solid var(--line);border-bottom:none;padding:11px 13px;font-size:14.5px;font-weight:500}
+.catrow:first-child{border-radius:10px 10px 0 0}
+.catrow:last-child{border-bottom:1px solid var(--line);border-radius:0 0 10px 10px}
+.catrow .cg{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700;white-space:nowrap}
+.catrow.other{background:#15181D;color:#fff;border-color:#15181D}
+.catrow.other .cg{color:#8A929E}
+.pcell{position:relative;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#fff;border:1px solid var(--line)}
+.pcell img{width:100%;height:100%;object-fit:cover;display:block}
+.pcell .cap{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff;font-size:10.5px;font-weight:600;padding:14px 6px 5px;letter-spacing:.03em}
+.lightbox{position:fixed;inset:0;background:#0B0D10;z-index:80;display:none;flex-direction:column}
+.lightbox.on{display:flex}
+.lightbox img{flex:1;width:100%;object-fit:contain;min-height:0}
+.lbbar{display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;color:#fff}
+.lbfoot{padding:12px 16px calc(20px + env(safe-area-inset-bottom));color:#fff;display:flex;justify-content:space-between;align-items:center;gap:12px}
+
+/* Lab flags */
+.lab{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.lab:last-child{border:none}
+.flag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;border-radius:999px}
+.flag.hi{background:#FDE7E7;color:var(--red)}
+.flag.lo{background:#FFF3DA;color:var(--warn)}
+.flag.ok{background:#E6F4EC;color:var(--good)}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;font-weight:600;z-index:90;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+.note{background:#FFF;border-left:3px solid var(--red);padding:11px 13px;border-radius:0 10px 10px 0;font-size:13.5px;margin-bottom:10px;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+details.card summary{cursor:pointer;font-weight:700;font-size:15.5px}
+.tagp{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#EEF0F3;color:#4B5563;margin-left:4px;vertical-align:middle}
+.tagp.g{background:#E6F4EC;color:#1F7A44}.tagp.w{background:#FFF3DA;color:#8A5B00}.tagp.r{background:#FDE7E7;color:#B42323}
+.dose .acts{display:flex;gap:6px;align-items:center}
+textarea{min-height:84px;resize:vertical}
+nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.tag,.dark .muted{color:#9AA2AE}
+</style>
+</head>
+<body>
+<div class="banner" id="netBar" style="display:none"></div>
+<header>
+  <div class="wrap">
+    <div class="brandrow">
+      <div>
+        <div class="brand">ALPHA <em>PERFORMANCE</em></div>
+        <div class="tag">Optimize. Perform. Dominate.</div>
+      </div>
+      <button class="pill" style="border-color:#39414D;color:#fff" onclick="go('more')">Me</button>
+    </div>
+    <div class="hgreet" id="greet">Welcome</div>
+    <div class="hsub" id="today"></div>
+  </div>
+</header>
+<main class="wrap">
+<section class="view on" id="v-today">
+  <div class="grid3" style="margin-top:14px">
+    <div class="stat dark"><div class="v" id="s-done">0/0</div><div class="l">Today</div></div>
+    <div class="stat"><div class="v" id="s-adh">-</div><div class="l">30-day</div></div>
+    <div class="stat"><div class="v" id="s-streak">0</div><div class="l">Day streak</div></div>
+  </div>
+  <div id="nextshot"></div>
+  <div class="sechead"><h2>Due today</h2></div>
+  <div id="dueList"></div>
+  <div id="missed"></div>
+</section>
+<section class="view" id="v-meds">
+  <div class="sechead"><h2>My protocol</h2></div>
+  <div id="medList"></div>
+  <div class="sechead"><h2>Request medication</h2></div>
+  <div class="note">Ask for a refill, or ask about something new. A clinician reviews every request, and you may need a visit or lab work first. Requests are not watched around the clock. For a side effect or question, call or text <a href="tel:6316750516" style="color:var(--red);font-weight:600">631-675-0516</a>. In an emergency call 911.</div>
+  <div class="row"><button class="btn quiet" style="margin-top:0" onclick="askSheet('refill')">Request a refill</button><button class="btn quiet" style="margin-top:0" onclick="askSheet('new')">Ask about new</button></div>
+  <div id="reqList" style="margin-top:12px"></div>
+  <div class="sechead"><h2>Reminders</h2></div>
+  <div class="note"><b>Reminders on iPhone.</b> Tap below to download a calendar file with every dose and an alert. Open it and add it to Apple Calendar. Alerts then come through even when the app is closed. If the clinic changes your doses, delete the old entries and download it again.</div>
+  <button class="btn quiet" onclick="exportICS()">Download dose reminders (.ics)</button>
+</section>
+<!-- ===== BODY SCAN ===== -->
+<section class="view" id="v-body">
+  <div class="sechead"><h2>Body composition</h2><button class="act" onclick="openSheet('scan')">+ Add scan</button></div>
+  <div id="scanLatest"></div>
+  <div id="scanHelp" class="note">
+    <b>Adding a ShapeScale scan</b><br>
+    1. Open the ShapeScale app and go to <b>Dashboard</b>.<br>
+    2. Screenshot it: press the side button and volume up together.<br>
+    3. Come back here and tap <b>+ Add scan</b>.<br>
+    4. Tap <b>Import from screenshot</b> and pick the image. The numbers fill themselves in. Check them, then save. The picture is never stored.
+  </div>
+  <div id="scanCharts"></div>
+  <div class="sechead" id="scanHistHead"><h2>Scan history</h2></div>
+  <div id="scanList"></div>
+</section>
+
+<!-- ===== CALENDAR ===== -->
+<section class="view" id="v-cal">
+  <div class="calhead">
+    <button class="pill" onclick="shiftMonth(-1)" aria-label="Previous month">‹</button>
+    <b id="calTitle" class="dsp" style="font-size:19px"></b>
+    <button class="pill" onclick="shiftMonth(1)" aria-label="Next month">›</button>
+  </div>
+  <div class="dow"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+  <div class="cal" id="calGrid"></div>
+  <div class="legend">
+    <span><i class="dot full"></i>All taken</span>
+    <span><i class="dot part"></i>Partial</span>
+    <span><i class="dot miss"></i>Missed</span>
+    <span><i class="dot soon"></i>Scheduled</span>
+  </div>
+  <div class="sechead"><h2 id="calDayTitle">Pick a day</h2></div>
+  <div id="calDay"></div>
+</section>
+
+
+<section class="view" id="v-learn">
+  <div class="sechead"><h2>Learn</h2></div>
+  <div class="note">General information about what we discuss at the clinic. It is not medical advice or a promise of results. Many of these are not FDA approved, and research in people may be limited.</div>
+  <div class="note"><b>Tell your clinician first</b> if you are pregnant, trying to conceive or breastfeeding, have ever had cancer, have a heart, kidney or liver condition, or take other medication. Some of these are banned in drug-tested sports and jobs.</div>
+  <input id="lq" placeholder="Search" aria-label="Search" oninput="renderLearn()">
+  <div id="learnList"></div>
+</section>
+<section class="view" id="v-more">
+  <div class="sechead"><h2>Account</h2></div>
+  <div class="card"><div id="acctName" style="font-weight:700"></div><div class="muted" id="acctLine"></div><div class="muted" id="syncState" style="margin-top:8px"></div></div>
+  <button class="btn quiet" onclick="pwSheet()">Change password</button>
+  <button class="btn quiet" onclick="providerReport()">Open visit summary (print / PDF)</button>
+  <button class="btn quiet" onclick="signOut()">Sign out</button>
+  <div class="sechead"><h2>Clinic</h2></div>
+  <div class="card dark">
+    <div style="font-weight:600">Alpha Performance</div>
+    <div class="muted" style="margin-top:4px">East Setauket, Bohemia &amp; Huntington, NY</div>
+    <div style="margin-top:12px"><a href="tel:6316750516" style="color:#EF4040;font-weight:600;text-decoration:none">631-675-0516</a></div>
+    <div style="margin-top:4px"><a href="mailto:Chris@bealpha.us" style="color:#EF4040;font-weight:600;text-decoration:none">Chris@bealpha.us</a></div>
+  </div>
+  <p class="muted" style="text-align:center;margin:22px 0 6px">To change your contact details, let the clinic know.<br>Not a substitute for medical advice. In an emergency call 911.</p>
+</section>
+</main>
+<nav>
+  <button class="on" data-v="today" onclick="go('today')"><span class="ic">◎</span>Today</button>
+  <button data-v="cal" onclick="go('cal')"><span class="ic">▦</span>Calendar</button>
+  <button data-v="meds" onclick="go('meds')"><span class="ic">✚</span>Meds</button>
+  <button data-v="body" onclick="go('body')"><span class="ic">◐</span>Body</button>
+  <button data-v="learn" onclick="go('learn')"><span class="ic">◈</span>Learn</button>
+  <button data-v="more" onclick="go('more')"><span class="ic">≡</span>More</button>
+</nav>
+<div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="inner" id="sheetBody"></div></div>
+<div class="gate on" id="gate"><div class="gatebox">
+  <div class="brand" style="color:#fff;font-size:22px">ALPHA <em>PERFORMANCE</em></div>
+  <div class="tag" style="margin-bottom:26px">Optimize. Perform. Dominate.</div>
+  <h3 style="color:#fff;font-size:22px" id="gateTitle">Loading</h3>
+  <p class="muted" id="gateMsg" role="status" style="color:#9AA2AE;font-size:13.5px;margin:6px 0 0"></p>
+  <form id="gateForm" style="display:none" onsubmit="event.preventDefault();doAuth()">
+    <label for="g-email" style="color:#9AA2AE">Email</label><input id="g-email" type="email" autocomplete="username" inputmode="email" autocapitalize="off">
+    <label for="g-pass" style="color:#9AA2AE">Password</label><input id="g-pass" type="password" autocomplete="current-password">
+    <button class="btn" id="g-go">Sign in</button>
+    <button type="button" class="btn ghost" style="color:#fff;border-color:#39414D" onclick="forgot()">Forgot password?</button>
+    <p class="muted" style="color:#9AA2AE;font-size:12.5px;text-align:center;margin-top:18px">The clinic sets up your login. Call or text 631-675-0516 for help.<br>This is protected health information. Do not share your password.</p>
+  </form>
+  <button class="btn ghost" id="gateOut" style="display:none;color:#fff;border-color:#39414D" onclick="hardOut()">Sign out</button>
+</div></div>
+<div class="sheet" id="askBox" onclick="if(event.target===this)closeAsk()"></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script>
+/* Patient app. Doses are set by the clinic in program.html; patients only see and log their own (enforced by the database). */
+var sb=supabase.createClient("https://fmpgaggrxnuypvsqhfan.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtcGdhZ2dyeG51eXB2c3FoZmFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM2Mzk0NDEsImV4cCI6MjA5OTIxNTQ0MX0.7r6PW2BGOUWtNcZW87G6z_yE5VP3OhQuDQDccAcqK1k",{auth:{persistSession:true,autoRefreshToken:true,storageKey:"alphaprogram_auth"}});
+var ME=null,PT=null,DB=blank(),SHOWN_DAYS=370;
+function blank(){return {meds:[],logs:[],scans:[],reqs:[],refs:[]}}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
+function iso(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function parseISO(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function fmtDate(s){return parseISO(s).toLocaleDateString(undefined,{month:'short',day:'numeric'})}
+function fmtTime(t){var p=t.split(':'),h=+p[0],ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+p[1]+' '+ap}
+function daysBetween(a,b){return Math.round((parseISO(b)-parseISO(a))/864e5)}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._x);t._x=setTimeout(function(){t.classList.remove('on')},1800)}
+/* ---------- the clinic's protocol, in this app's terms ---------- */
+var SITES_IM=['Left delt','Right delt','Left quad','Right quad','Left ventroglute','Right ventroglute','Left glute','Right glute'];
+var SITES_SQ=['Left abdomen','Right abdomen','Left thigh','Right thigh'];
+function toMed(p){
+  var f={daily:'daily',every_n_days:'everyN',weekdays:'days',weekly:'days'}[p.schedule_type]||'daily';
+  return {id:p.id,name:p.medication,phase:p.phase_label||'',form:p.route||'',dose:p.dose_amount==null?'':String(p.dose_amount),unit:p.dose_amount==null?'':(p.dose_unit||''),vol:p.volume_ml,
+    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,
+    sites:/intramuscular/i.test(p.route||'')?SITES_IM:/subcutaneous/i.test(p.route||'')?SITES_SQ:null};
+}
+function doseTxt(m){return [m.dose?m.dose+' '+m.unit:'',m.vol?'draw '+m.vol+' mL':''].filter(Boolean).join(' · ')}
+function dueOn(med,ds){
+  if(med.paused||ds<med.start||(med.end&&ds>med.end))return false;
+  if(med.freq==='daily')return true;
+  if(med.freq==='days')return med.days.indexOf(parseISO(ds).getDay())>-1;
+  if(med.freq==='everyN')return daysBetween(med.start,ds)%med.n===0;
+  return false;
+}
+function slotsFor(med,dateStr){
+  if(!dueOn(med,dateStr))return [];
+  return (med.times&&med.times.length?med.times:['09:00']).map(function(t){return{med:med,time:t,date:dateStr,key:med.id+'|'+dateStr+'|'+t}});
+}
+function slotsOn(ds){var o=[];DB.meds.forEach(function(m){o=o.concat(slotsFor(m,ds))});return o.sort(function(a,b){return a.time<b.time?-1:a.time>b.time?1:0})}
+function slotAt(s){var d=parseISO(s.date),p=s.time.split(':');d.setHours(+p[0],+p[1]||0,0,0);return d}
+function logOf(key){return DB.logs.filter(function(l){return l.key===key})[0]}
+function isTaken(key){var l=logOf(key);return !!l&&l.status==='taken'}
+function nextSite(med){
+  var prev=DB.logs.filter(function(l){return l.medId===med.id&&l.site&&med.sites.indexOf(l.site)>-1}).sort(function(a,b){return a.at<b.at?1:-1});
+  return prev.length?med.sites[(med.sites.indexOf(prev[0].site)+1)%med.sites.length]:med.sites[0];
+}
+function toLog(r){return {id:r.id,key:r.protocol_id+'|'+r.scheduled_date+'|'+r.scheduled_time,medId:r.protocol_id,at:r.taken_at,status:r.status,site:r.site}}
+var saving={};
+async function logDose(key,status){
+  if(saving[key])return;saving[key]=1;
+  var p=key.split('|'),med=DB.meds.filter(function(m){return m.id===p[0]})[0];
+  var row={patient_id:PT.id,protocol_id:p[0],scheduled_date:p[1],scheduled_time:p[2],status:status,taken_at:new Date().toISOString(),logged_by:ME.id,site:status==='taken'&&med.sites?nextSite(med):null};
+  try{
+    var r=await sb.from('program_dose_logs').upsert(row,{onConflict:'protocol_id,scheduled_date,scheduled_time'}).select().single();
+    if(r.error)throw r.error;
+    DB.logs=DB.logs.filter(function(l){return l.key!==key});DB.logs.push(toLog(r.data));render();
+    toast(status==='taken'?('Logged'+(row.site?': '+row.site:'')):'Marked skipped');
+    sb.from('program_activity').insert({patient_id:PT.id,event:'dose'}).then(function(){});
+  }catch(e){toast('Not saved. Check your connection and try again.')}
+  delete saving[key];
+}
+function take(key){
+  var ds=key.split('|')[1];
+  if(ds>iso()){toast('That dose is not due yet');return}
+  var again=DB.logs.some(function(l){return l.status==='taken'&&l.medId===key.split('|')[0]&&l.key!==key&&new Date()-new Date(l.at)<36e5&&l.key.split('|')[1]===iso()});
+  if(ds<iso())ask('Mark this as taken on '+fmtDate(ds)+'? Only if you took it that day. Do not take extra to catch up without asking the clinic.',function(){logDose(key,'taken')},'Yes, I took it');
+  else if(again)ask('You logged this medication less than an hour ago. Log another dose?',function(){logDose(key,'taken')},'Log it');
+  else logDose(key,'taken');
+}
+async function untake(key){
+  var l=logOf(key);if(!l)return;
+  var r=await sb.from('program_dose_logs').delete().eq('id',l.id);
+  if(r.error){toast('Not saved. Check your connection and try again.');return}
+  DB.logs=DB.logs.filter(function(x){return x.key!==key});render();toast('Undone');
+}
+function doseRow(s,showDate){
+  var l=logOf(s.key),t=l&&l.status==='taken',sk=l&&!t,now=new Date(),over=!l&&slotAt(s)<now,fut=s.date>iso();
+  return '<div class="dose'+(l?' done':'')+(over?' overdue':'')+'">'+(t?'<div class="tick">✓</div>':'')
+    +'<div class="info"><div class="nm">'+esc(s.med.name)+'</div><div class="mt">'+(showDate?fmtDate(s.date)+' · ':'')+fmtTime(s.time)+(doseTxt(s.med)?' · '+esc(doseTxt(s.med)):'')
+    +(l&&l.site?' · '+esc(l.site):(!l&&!fut&&s.med.sites&&s.date===iso()?' · next: '+nextSite(s.med):''))+(sk?' · skipped':'')
+    +(over?' · <b style="color:var(--red)">'+(s.date<iso()?'missed':'overdue')+'</b>':'')+'</div>'+(s.med.notes&&!l&&s.date===iso()?'<div class="mt">'+esc(s.med.notes)+'</div>':'')+'</div>'
+    +(fut?'<span class="muted">Upcoming</span>':l?'<button class="pill undo" onclick="untake(\''+s.key+'\')">Undo</button>'
+      :'<div class="acts">'+(over?'<button class="pill undo" onclick="logDose(\''+s.key+'\',\'skipped\')">Skip</button>':'')+'<button class="pill take" onclick="take(\''+s.key+'\')">Take</button></div>')+'</div>';
+}
+function addD(n){var d=new Date();d.setDate(d.getDate()+n);return iso(d)}
+function renderToday(){
+  var slots=slotsOn(iso()),done=slots.filter(function(s){return isTaken(s.key)}).length,a=adherence30();
+  $('s-done').textContent=done+'/'+slots.length;
+  $('s-adh').innerHTML=a===null?'-':a+'<span style="font-size:15px">%</span>';
+  $('s-streak').textContent=streak();
+  $('dueList').innerHTML=slots.length?slots.map(function(s){return doseRow(s)}).join(''):'<div class="empty">'+(DB.meds.length?'No doses scheduled today.':'The clinic has not set up your protocol yet.')+'</div>';
+  var best=null;
+  for(var i=0;i<60&&!best;i++)slotsOn(addD(i)).forEach(function(s){if(!best&&/injection/i.test(s.med.form)&&!logOf(s.key))best=s});
+  var dd=best?daysBetween(iso(),best.date):0;
+  $('nextshot').innerHTML=best?'<div class="card dark" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><div><div class="muted">Next injection</div><div style="font-weight:600;font-size:16px;margin-top:2px">'+esc(best.med.name)+'</div><div class="muted">'+(best.med.sites?nextSite(best.med)+' · ':'')+fmtTime(best.time)+'</div></div><div style="text-align:right"><div class="dsp" style="font-size:30px;font-weight:700;color:#EF4040;line-height:1">'+(dd===0?'Today':dd===1?'Tmrw':dd+'d')+'</div><div class="muted">'+fmtDate(best.date)+'</div></div></div>':'';
+  var miss=[];for(var k=7;k>0;k--)miss=miss.concat(slotsOn(addD(-k)).filter(function(s){return !logOf(s.key)}));
+  $('missed').innerHTML=miss.length?'<div class="sechead"><h2>Missed this week</h2>'+(miss.length>1?'<button class="act" onclick="skipMissed()">Skip all '+miss.length+'</button>':'')+'</div><p class="muted" style="margin:0 0 8px">Do not double up to catch up without asking the clinic.</p>'+miss.map(function(s){return doseRow(s,true)}).join(''):'';
+}
+function skipMissed(){
+  var rows=[];for(var k=7;k>0;k--)slotsOn(addD(-k)).forEach(function(s){if(!logOf(s.key))rows.push({patient_id:PT.id,protocol_id:s.med.id,scheduled_date:s.date,scheduled_time:s.time,status:'skipped',taken_at:new Date().toISOString(),logged_by:ME.id})});
+  ask('Mark '+rows.length+' missed doses as skipped?',async function(){var r=await sb.from('program_dose_logs').upsert(rows,{onConflict:'protocol_id,scheduled_date,scheduled_time'}).select();if(r.error){toast('Not saved. Try again.');return}DB.logs=DB.logs.concat(r.data.map(toLog));render();toast('Marked skipped')},'Mark skipped');
+}
+function adherence30(){var exp=0,got=0,now=new Date();for(var i=0;i<30;i++)slotsOn(addD(-i)).forEach(function(s){var t=isTaken(s.key);if(t||slotAt(s)<=now){exp++;if(t)got++}});return exp?Math.round(got/exp*100):null}
+function streak(){var n=0;for(var i=0;i<365;i++){var sl=slotsOn(addD(-i));if(!sl.length)continue;if(sl.every(function(s){return isTaken(s.key)}))n++;else if(i>0)break}return n}
+function freqText(m){return m.freq==='daily'?'Every day':m.freq==='everyN'?(m.n===2?'Every other day':'Every '+m.n+' days'):m.days.slice().sort().map(function(d){return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]}).join(', ')}
+function medCard(m){
+  var t=iso(),st=m.paused?'Stopped':m.end&&m.end<t?'Finished':m.start>t?'Starts '+fmtDate(m.start):'';
+  return '<div class="card"'+(m.paused||(m.end&&m.end<t)?' style="opacity:.6"':'')+'><div style="font-weight:700;font-size:16px">'+esc(m.name)+(m.phase?'<span class="tagp">'+esc(m.phase)+'</span>':'')+(st?'<span class="tagp '+(m.start>t?'w':'')+'">'+st+'</span>':'')+'</div><div class="muted" style="margin-top:3px">'+esc([doseTxt(m),m.form].filter(Boolean).join(' · '))+'</div><div class="muted">'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+'</div>'+(m.end&&!st?'<div class="muted">Through '+fmtDate(m.end)+'</div>':'')+(!st&&m.sites?'<div class="muted">Rotating sites · next: '+nextSite(m)+'</div>':'')+(m.notes?'<div style="margin-top:6px;font-size:13.5px;white-space:pre-wrap">'+esc(m.notes)+'</div>':'')+'</div>';
+}
+var RL={new:['Sent','w'],reviewing:['Being reviewed','w'],approved:['Approved','g'],ready:['Ready for pickup','g'],declined:['Not approved','r'],done:['Completed',''],cancelled:['Cancelled','']};
+function renderMeds(){
+  var t=iso(),old=function(m){return m.paused||(m.end&&m.end<t)};
+  var ms=DB.meds.filter(function(m){return !old(m)}).concat(DB.meds.filter(old));
+  $('medList').innerHTML=ms.length?ms.map(medCard).join(''):'<div class="empty">The clinic has not set up your protocol yet.</div>';
+  $('reqList').innerHTML=DB.reqs.filter(function(r,i){return ['done','cancelled','declined'].indexOf(r.status)<0||i<5}).map(function(r){return '<div class="card" style="padding:11px 14px"><div style="display:flex;justify-content:space-between;gap:10px"><b>'+esc(r.item)+'<span class="tagp '+RL[r.status][1]+'">'+RL[r.status][0]+'</span></b>'+(r.status==='new'?'<button class="muted" onclick="cancelReq(\''+r.id+'\')">Cancel</button>':'')+'</div><div class="muted">'+(r.kind==='refill'?'Refill':'New')+' · '+new Date(r.created_at).toLocaleDateString(undefined,{month:'short',day:'numeric'})+'</div>'+(r.reply?'<div style="margin-top:6px;font-size:13.5px;white-space:pre-wrap"><b>Clinic:</b> '+esc(r.reply)+'</div>':'')+'</div>'}).join('');
+}
+function cancelReq(id){ask('Cancel this request?',async function(){var r=await sb.from('program_requests').update({status:'cancelled'}).eq('id',id);await load();render();toast(r.error?'Could not cancel. Please call the clinic.':'Cancelled')},'Cancel request')}
+function sheet(title,h){$('sheetBody').innerHTML='<div class="sheetbar"><h3>'+title+'</h3><button class="x" aria-label="Close" onclick="closeSheet()">×</button></div>'+h;$('sheet').classList.add('on');$('sheetBody').scrollTop=0}
+function askSheet(kind,pick){
+  var names=kind==='refill'?DB.meds.map(function(m){return m.name}).filter(function(n,i,a){return a.indexOf(n)===i}):DB.refs.filter(function(r){return r.requestable}).map(function(r){return r.name});
+  if(!names.length){toast(kind==='refill'?'No medications on your protocol yet':'Please call the clinic to ask');return}
+  sheet(kind==='refill'?'Request a refill':'Ask about something new','<label for="q-i">Medication</label><select id="q-i">'+names.map(function(n){return '<option'+(n===pick?' selected':'')+'>'+esc(n)+'</option>'}).join('')+'</select><label for="q-n">'+(kind==='refill'?'Side effects, or how much is left':'Why you are interested, health changes, other medication')+'</label><textarea id="q-n" maxlength="1000"></textarea><p class="muted">This sends a request to the clinic. It is not a prescription or an order, and you are not charged.</p><button class="btn" id="q-go">Send request</button>');
+  $('q-go').onclick=async function(){var b=this;b.disabled=true;var r=await sb.from('program_requests').insert({patient_id:PT.id,kind:kind,item:$('q-i').value,patient_note:$('q-n').value.trim()||null});
+    if(r.error){b.disabled=false;toast(r.error.code==='23505'?'You already have an open request for that':'Not sent. Try again or call the clinic.');return}
+    closeSheet();await load();render();go('meds');toast('Request sent')};
+}
+function renderLearn(){
+  var q=$('lq').value.trim().toLowerCase(),cat='',h='';
+  DB.refs.filter(function(r){return !q||(r.name+' '+r.category+' '+r.summary).toLowerCase().indexOf(q)>-1}).forEach(function(r){
+    if(r.category!==cat){cat=r.category;h+='<div class="sechead"><h2>'+esc(cat)+'</h2></div>'}
+    h+='<details class="card"><summary>'+esc(r.name)+'<span class="tagp '+(/^FDA-approved/.test(r.status_label)?'g':/^Limited/.test(r.status_label)?'w':'')+'">'+esc(r.status_label)+'</span></summary><p style="font-size:14px;margin:10px 0 0">'+esc(r.summary)+'</p>'+(r.status_note?'<p style="font-size:14px;margin:8px 0 0"><b>FDA status:</b> '+esc(r.status_note)+'</p>':'')+(r.cautions?'<p style="font-size:14px;margin:8px 0 0"><b>Good to know:</b> '+esc(r.cautions)+'</p>':'')+(r.requestable?'<button class="pill" style="margin-top:12px" data-n="'+esc(r.name)+'" onclick="askSheet(\'new\',this.dataset.n)">Ask about this</button>':'')+'</details>'});
+  $('learnList').innerHTML=h||'<div class="empty" style="margin-top:12px">Nothing found.</div>';
+}
+/* ---------- body composition ---------- */
+var SCAN=[
+  {k:'score',n:'Shape Score',u:'',    s:false,dir:'up'},
+  {k:'weight',n:'Weight',    u:'lbs', s:true, dir:''},
+  {k:'fat',   n:'Fat Mass',  u:'lbs', s:true, dir:'down'},
+  {k:'lean',  n:'Lean Mass', u:'lbs', s:true, dir:'up'},
+  {k:'bmi',   n:'BMI',       u:'',    s:false,dir:''},
+  {k:'bf',    n:'Body Fat',  u:'%',   s:true, dir:'down'},
+  {k:'alm',   n:'ALM',       u:'lbs', s:false,dir:'up'},
+  {k:'bmr',   n:'BMR',       u:'cal', s:false,dir:''},
+  {k:'visc',  n:'Visceral Fat',u:'lbs',s:false,dir:'down'},
+  {k:'lmi',   n:'LMI',       u:'',    s:false,dir:''}
+];
+function scanHint(k){
+  return {score:'92',weight:'163.9',fat:'27.2',lean:'130.6',bmi:'26.3',
+          bf:'16.6',alm:'65.5',bmr:'1803',visc:'0.8',lmi:'21.0'}[k]||'';
+}
+function scanFields(){return SCAN.filter(function(m){return m.s})}
+function sortedScans(){
+  return DB.scans.slice().sort(function(a,b){return a.date<b.date?1:-1});
+}
+function deltaHTML(m,cur,prev){
+  if(prev==null||cur==null||isNaN(prev)||isNaN(cur))return '';
+  var d=Math.round((cur-prev)*100)/100;
+  if(d===0)return '<div class="chg">no change</div>';
+  var up=d>0, good=(m.dir==='up'&&up)||(m.dir==='down'&&!up);
+  var cls=m.dir?(good?'up':'dn'):'';
+  return '<div class="chg '+cls+'">'+(up?'▲':'▼')+' '+Math.abs(d)+(m.u==='%'?'%':'')+'</div>';
+}
+function line(data,color,fmt){
+  if(data.length<2)return '<div class="muted" style="padding:14px 4px">Log at least two entries to see a trend.</div>';
+  var w=300,h=100,vals=data.map(function(d){return d.v}),mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);
+  if(mx===mn){mx=mn+1;mn=mn-1}
+  var pad=(mx-mn)*.15;mn-=pad;mx+=pad;
+  var pts=data.map(function(d,i){
+    return [(i/(data.length-1))*w, h-((d.v-mn)/(mx-mn))*h];
+  });
+  var path=pts.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ');
+  var last=data[data.length-1];
+  return '<svg viewBox="-6 -12 '+(w+50)+' '+(h+30)+'" preserveAspectRatio="none" aria-hidden="true">'
+    +'<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>'
+    +pts.map(function(p,i){return '<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+(i===pts.length-1?4:2.5)+'" fill="'+color+'"/>'}).join('')
+    +'<text x="'+(w+8)+'" y="'+pts[pts.length-1][1].toFixed(1)+'" dy="4" font-size="13" font-weight="700" fill="#15181D">'+(fmt?fmt(last.v):last.v)+'</text>'
+    +'<text x="0" y="'+(h+16)+'" font-size="10" fill="#6B7280">'+fmtDate(data[0].d)+'</text>'
+    +'<text x="'+w+'" y="'+(h+16)+'" font-size="10" fill="#6B7280" text-anchor="end">'+fmtDate(last.d)+'</text>'
+    +'</svg>';
+}
+function seriesFrom(arr,field){
+  return arr.filter(function(x){return x[field]!==''&&x[field]!=null&&!isNaN(x[field])})
+    .sort(function(a,b){return a.date<b.date?-1:1})
+    .map(function(x){return{d:x.date,v:+x[field]}});
+}
+function renderScans(){
+  var S=sortedScans(), latest=S[0], prev=S[1];
+  $('scanLatest').innerHTML=latest
+    ?'<div class="muted" style="margin-bottom:8px">Scan of '+fmtDate(latest.date)+(prev?' · vs '+fmtDate(prev.date):'')+'</div>'
+      +'<div class="scangrid">'+scanFields().map(function(m){
+        var v=latest[m.k];
+        if(v===''||v==null)return '';
+        return '<div class="scard"><div class="sn">'+m.n+'</div><div class="sv">'+esc(v)
+          +'<span class="su">'+(m.u?' '+m.u:'')+'</span></div>'+deltaHTML(m,parseFloat(v),prev?parseFloat(prev[m.k]):null)+'</div>';
+      }).join('')+'</div>'
+    :'<div class="empty">No scans yet. Add your first ShapeScale reading.</div>';
+
+  
+  $('scanCharts').innerHTML=(S.length>1?scanFields().map(function(m){
+    var ser=seriesFrom(DB.scans,m.k);if(ser.length<2)return '';
+    return '<div class="chartbox"><h4>'+m.n+(m.u?' ('+m.u+')':'')+'</h4>'
+      +line(ser,m.dir==='up'?'#15181D':'#EF4040')+'</div>';
+  }).join(''):'');
+
+  $('scanList').innerHTML=S.map(function(x){
+    var bits=scanFields().filter(function(m){return x[m.k]!==''&&x[m.k]!=null})
+      .map(function(m){return m.n+' '+x[m.k]+(m.u?' '+m.u:'')});
+    return '<div class="card" style="padding:11px 14px"><div style="display:flex;justify-content:space-between">'
+      +'<b>'+fmtDate(x.date)+'</b><button class="muted" onclick="delScan(\''+x.id+'\')">Remove</button></div>'
+      +'<div class="muted">'+esc(bits.join(' · ')||'-')+'</div></div>';
+  }).join('');
+  var hh=$('scanHistHead');if(hh)hh.style.display=S.length?'':'none';
+}
+function delScan(id){ask('Remove this scan?',async function(){var r=await sb.from('program_scans').delete().eq('id',id);if(r.error){toast('Not removed. Try again.');return}DB.scans=DB.scans.filter(function(x){return x.id!==id});render();toast('Scan removed')},'Remove scan')}
+function toScan(r){return Object.assign({},r.data,{id:r.id,date:r.scan_date})}
+function openSheet(){
+  sheet('Add body scan','<p class="muted" style="margin:0 0 4px">Screenshot your ShapeScale dashboard and import it. The numbers fill in automatically and the picture is discarded.</p><label for="s-date">Scan date</label><input type="date" id="s-date" max="'+iso()+'" value="'+iso()+'"><button class="btn" onclick="document.getElementById(\'shotFile\').click()">Import from screenshot</button><input type="file" id="shotFile" accept="image/*" hidden onchange="importShot(event)"><div id="shotPreview" class="shotprev"></div>'
+    +scanFields().map(function(m){return '<label for="s-'+m.k+'">'+m.n+(m.u?' ('+m.u+')':'')+'</label><input id="s-'+m.k+'" inputmode="decimal" placeholder="'+scanHint(m.k)+'">'}).join('')+'<button class="btn" id="s-go" onclick="saveScan()">Save scan</button>');
+}
+async function saveScan(){
+  var d={},bad=false;scanFields().forEach(function(m){var v=$('s-'+m.k).value.trim();if(v==='')return;if(!/^\d{1,4}(\.\d{1,2})?$/.test(v))bad=true;else d[m.k]=v});
+  if(bad){toast('Use numbers only');return}if(!Object.keys(d).length){toast('Enter at least one number');return}
+  $('s-go').disabled=true;var r=await sb.from('program_scans').insert({patient_id:PT.id,scan_date:$('s-date').value||iso(),data:d}).select().single();
+  if(r.error){$('s-go').disabled=false;toast('Not saved. Try again.');return}
+  DB.scans.push(toScan(r.data));closeSheet();render();toast('Scan saved');
+}
+var OCR_LABELS={weight:['weight'],fat:['fat','mass'],lean:['lean','mass'],bmi:['bmi'],
+  bf:['body','fat'],alm:['alm'],bmr:['bmr'],visc:['visceral','fat'],lmi:['lmi']};
+function ocrNum(t){
+  if(t.indexOf('+')>-1||t.indexOf('-')>-1)return null;   // delta chips, not values
+  if(!/\d/.test(t))return null;                          // must hold a real digit
+  t=t.replace(/[A-Za-z\\%°]+$/,'').trim();               // drop lbs / cal / %
+  t=t.replace(/\//g,'7').replace(/[Oo]/g,'0');           // common OCR slips
+  var m=t.match(/\d{1,4}(?:\.\d{1,2})?/);
+  return m?m[0]:null;
+}
+function parseWords(words){
+  var out={},low=words.map(function(w){return (w.text||'').toLowerCase().replace(/[.,:]$/,'')});
+  function box(w){var b=w.bbox||{};return{l:b.x0,t:b.y0,r:b.x1,h:(b.y1-b.y0)}}
+  /* anchor each label, then take the nearest number beneath it */
+  Object.keys(OCR_LABELS).forEach(function(key){
+    var parts=OCR_LABELS[key],idx=-1;
+    for(var i=0;i<=low.length-parts.length;i++){
+      var hit=true;
+      for(var j=0;j<parts.length;j++){if(low[i+j]!==parts[j]){hit=false;break}}
+      if(hit){idx=i;break}
+    }
+    if(idx<0)return;
+    var a=box(words[idx]),z=box(words[idx+parts.length-1]),cx=(a.l+z.r)/2,best=null;
+    words.forEach(function(w){
+      var v=ocrNum(w.text||'');if(!v)return;
+      var b=box(w),wcx=(b.l+b.r)/2,dy=b.t-a.t;
+      if(dy<10||dy>340)return;
+      if(Math.abs(wcx-cx)>420)return;
+      var s=dy+Math.abs(wcx-cx)*0.6;
+      if(!best||s<best.s)best={s:s,v:v};
+    });
+    if(best)out[key]=best.v;
+  });
+  /* Shape Score is the oversized number in the gauge */
+  var hs=words.map(function(w){return box(w).h}).sort(function(a,b){return a-b});
+  var med=hs[Math.floor(hs.length/2)]||1;
+  for(var k=0;k<words.length;k++){
+    if(box(words[k]).h>med*2.2){
+      var v=ocrNum(words[k].text||'');
+      if(v&&v.indexOf('.')<0&&+v>=0&&+v<=100){out.score=v;break}
+    }
+  }
+  return out;
+}
+function ocrStatus(msg,bad){
+  var p=$('shotPreview');
+  if(p)p.innerHTML='<span class="muted"'+(bad?' style="color:var(--red)"':'')+'>'+esc(msg)+'</span>';
+}
+function importShot(e){
+  var f=e.target.files[0];e.target.value='';if(!f)return;
+  if(window.Tesseract){readShot(f);return}
+  ocrStatus('Loading the reader');
+  var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  s.onload=function(){readShot(f)};s.onerror=function(){ocrStatus('The reader could not load. Type the numbers below.',true)};document.head.appendChild(s);
+}
+function readShot(f){
+  ocrStatus('Reading screenshot…');
+  var r=new FileReader();
+  r.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      /* 2x upscale + greyscale, which is what made the small print readable */
+      var cv=document.createElement('canvas');
+      cv.width=img.width*2;cv.height=img.height*2;
+      var cx=cv.getContext('2d');
+      cx.drawImage(img,0,0,cv.width,cv.height);
+      var d=cx.getImageData(0,0,cv.width,cv.height),px=d.data;
+      for(var i=0;i<px.length;i+=4){
+        var g=px[i]*0.299+px[i+1]*0.587+px[i+2]*0.114;
+        px[i]=px[i+1]=px[i+2]=g;
+      }
+      cx.putImageData(d,0,0);
+      /* v5: params must be set on a worker, and word boxes only come back
+         when blocks output is requested — otherwise data.words is empty. */
+      var worker;
+      Tesseract.createWorker('eng',1).then(function(w){
+        worker=w;
+        return w.setParameters({tessedit_pageseg_mode:'11'});
+      }).then(function(){
+        return worker.recognize(cv,{},{blocks:true});
+      }).then(function(res){
+        var dd=res.data||{},words=dd.words||[];
+        if(!words.length&&dd.blocks){        // walk the tree when needed
+          dd.blocks.forEach(function(b){
+            (b.paragraphs||[]).forEach(function(p){
+              (p.lines||[]).forEach(function(l){words=words.concat(l.words||[])});
+            });
+          });
+        }
+        var got=parseWords(words);
+        cv.width=cv.height=1;               // drop the pixels
+        var n=0;
+        scanFields().forEach(function(m){
+          var el=$('s-'+m.k);
+          if(el&&got[m.k]!=null){el.value=got[m.k];n++}
+        });
+        ocrStatus(n?('Read '+n+' value'+(n===1?'':'s')+', check them against your screen, then save. The image was not kept.')
+                   :'Could not read that image. Type the numbers below.',!n);
+        if(worker)worker.terminate();
+      }).catch(function(err){
+        ocrStatus('Could not read that image ('+(err&&err.message?err.message:'reader error')+'). Type the numbers below.',true);
+        if(worker)worker.terminate();
+      });
+    };
+    img.onerror=function(){ocrStatus('That file could not be opened.',true)};
+    img.src=r.result;
+  };
+  r.readAsDataURL(f);
+}
+function ask(msg,onYes,yesLabel){
+  var d=$('askBox');
+  d.innerHTML='<div class="askinner"><p>'+esc(msg)+'</p>'
+    +'<button class="btn" id="askYes">'+esc(yesLabel||'Confirm')+'</button>'
+    +'<button class="btn quiet" onclick="closeAsk()">Cancel</button></div>';
+  d.classList.add('on');
+  $('askYes').onclick=function(){closeAsk();onYes()};
+}
+function closeAsk(){$('askBox').classList.remove('on')}
+function closeSheet(){$('sheet').classList.remove('on')}
+var calMonth=new Date().getMonth(), calYear=new Date().getFullYear(), calSel=iso();
+function shiftMonth(n){
+  calMonth+=n;
+  if(calMonth<0){calMonth=11;calYear--}
+  if(calMonth>11){calMonth=0;calYear++}
+  renderCal();
+}
+function dayState(ds){
+  var sl=slotsOn(ds);if(!sl.length)return {n:0,state:''};
+  var done=sl.filter(function(s){return isTaken(s.key)}).length;
+  return {n:sl.length,done:done,state:done===sl.length?'full':done>0?'part':ds<iso()?'miss':'soon'};
+}
+function renderCal(){
+  var first=new Date(calYear,calMonth,1), days=new Date(calYear,calMonth+1,0).getDate();
+  $('calTitle').textContent=first.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  var cells='';
+  for(var b=0;b<first.getDay();b++)cells+='<div class="day blank"></div>';
+  for(var d=1;d<=days;d++){
+    var ds=iso(new Date(calYear,calMonth,d)), st=dayState(ds);
+    cells+='<button class="day'+(ds===iso()?' today':'')+(ds===calSel?' sel':'')+'" aria-label="'+fmtDate(ds)+(st.n?', '+(st.done||0)+' of '+st.n+' taken':'')+'" onclick="pickDay(\''+ds+'\')">'
+      +d+'<span class="dot '+st.state+'"></span></button>';
+  }
+  $('calGrid').innerHTML=cells;
+  renderCalDay();
+}
+function pickDay(ds){calSel=ds;renderCal()}
+function renderCalDay(){
+  var sl=slotsOn(calSel);
+  $('calDayTitle').textContent=parseISO(calSel).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  $('calDay').innerHTML=sl.length?sl.map(function(s){return doseRow(s)}).join(''):'<div class="empty">Nothing scheduled this day.</div>';
+}
+/* ---------- reminders and summary ---------- */
+function icsEsc(s){return String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')}
+function icsStamp(d){return iso(d).replace(/-/g,'')+'T'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'00'}
+function exportICS(){
+  var t=iso(),L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Alpha Performance//Protocol//EN','CALSCALE:GREGORIAN'],n=0;
+  DB.meds.filter(function(m){return !m.paused&&(!m.end||m.end>=t)}).forEach(function(m){
+    var first=null;for(var i=0;i<400&&!first;i++){var d=parseISO(m.start>t?m.start:t);d.setDate(d.getDate()+i);if(dueOn(m,iso(d)))first=iso(d)}
+    if(!first)return;
+    m.times.forEach(function(tm){
+      var at=slotAt({date:first,time:tm}),rule=m.freq==='daily'?'FREQ=DAILY':m.freq==='everyN'?'FREQ=DAILY;INTERVAL='+m.n:'FREQ=WEEKLY;BYDAY='+m.days.map(function(d){return ['SU','MO','TU','WE','TH','FR','SA'][d]}).join(',');
+      if(m.end)rule+=';UNTIL='+m.end.replace(/-/g,'')+'T235959';
+      n++;L.push('BEGIN:VEVENT','UID:'+m.id+tm.replace(':','')+'@alphaperformance','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+icsStamp(at),'DURATION:PT10M','SUMMARY:'+icsEsc(m.name+(doseTxt(m)?', '+doseTxt(m):'')),'DESCRIPTION:'+icsEsc(m.notes||'Alpha Performance protocol'),'RRULE:'+rule,'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:'+icsEsc('Dose due: '+m.name),'END:VALARM','END:VEVENT');
+    });
+  });
+  if(!n){toast('No upcoming doses');return}
+  L.push('END:VCALENDAR');
+  var u=URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/calendar'})),a=document.createElement('a');a.href=u;a.download='alpha-protocol.ics';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);
+  toast('Open the file to add to Calendar');
+}
+function providerReport(){
+  var w=window.open('','_blank');if(!w){toast('Allow pop-ups to open the summary');return}
+  var miss=[];for(var i=30;i>0;i--)slotsOn(addD(-i)).forEach(function(s){if(!isTaken(s.key))miss.push(fmtDate(s.date)+' '+s.med.name+(logOf(s.key)?' (skipped)':''))});
+  var a=adherence30();
+  w.document.write('<html><head><meta charset="utf-8"><title>Visit summary</title><style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#15181D;margin:28px;font-size:13px}h1{font-size:20px;margin:0}h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;margin:22px 0 6px;color:#6B7280;border-bottom:2px solid #EF4040;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:5px 4px;text-align:left;font-size:12px}th{color:#6B7280}</style></head><body><h1>ALPHA <span style="color:#EF4040">PERFORMANCE</span></h1><p><b>'+esc(PT.name)+'</b> · Prepared '+new Date().toLocaleDateString()+'<br>30-day adherence: <b>'+(a===null?'no doses yet':a+'%')+'</b> · Current streak: '+streak()+' days</p><h2>Protocol</h2><table><tr><th>Medication</th><th>Dose</th><th>Schedule</th><th>Dates</th></tr>'
+   +DB.meds.map(function(m){return '<tr><td>'+esc(m.name)+(m.paused?' (stopped)':'')+'</td><td>'+esc(doseTxt(m))+'</td><td>'+freqText(m)+' at '+m.times.map(fmtTime).join(', ')+'</td><td>'+m.start+(m.end?' to '+m.end:' on')+'</td></tr>'}).join('')+'</table><h2>Body composition (ShapeScale)</h2><table><tr><th>Date</th><th>Readings</th></tr>'
+   +sortedScans().map(function(x){return '<tr><td>'+x.date+'</td><td>'+esc(SCAN.filter(function(m){return x[m.k]}).map(function(m){return m.n+' '+x[m.k]+(m.u?' '+m.u:'')}).join(' · '))+'</td></tr>'}).join('')+'</table><h2>Doses not taken (last 30 days)</h2><p>'+(esc(miss.join(' · '))||'None recorded.')+'</p><p style="margin-top:26px;color:#6B7280;font-size:11px">Patient-reported data. Alpha Performance · 631-675-0516</p></body></html>');
+  w.document.close();setTimeout(function(){w.print()},400);
+}
+/* ---------- account ---------- */
+function gate(title,msg,form,out){$('gate').classList.add('on');$('gateTitle').textContent=title;$('gateMsg').textContent=msg||'';$('gateMsg').style.color='#9AA2AE';$('gateForm').style.display=form?'':'none';$('gateOut').style.display=out?'':'none'}
+function gateErr(m){$('gateMsg').textContent=m;$('gateMsg').style.color='#FF7A7A'}
+async function doAuth(){
+  var e=$('g-email').value.trim(),p=$('g-pass').value;if(!e||!p){gateErr('Enter your email and password.');return}
+  $('g-go').disabled=true;$('g-go').textContent='Signing in';
+  var r;try{r=await sb.auth.signInWithPassword({email:e,password:p})}catch(x){r={error:x}}
+  $('g-go').disabled=false;$('g-go').textContent='Sign in';
+  if(r.error){gateErr(/invalid login/i.test(r.error.message)?'That email or password is not right.':'Could not sign in. Check your connection and try again.');return}
+  $('g-pass').value='';boot();
+}
+async function forgot(){var e=$('g-email').value.trim();if(!e){gateErr('Type your email above first.');return}
+  var r=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname.replace(/[^\/]*$/,'program.html')});
+  if(r.error)gateErr('Could not send that. Call or text the clinic at 631-675-0516.');else{$('gateMsg').style.color='#9AA2AE';$('gateMsg').textContent='If that email has a login, a reset link is on its way.'}}
+async function hardOut(){await sb.auth.signOut();ME=PT=null;DB=blank();gate('Sign in','Your protocol, on every device you use.',true)}
+function signOut(){ask('Sign out? Your data stays with the clinic.',hardOut,'Sign out')}
+function pwSheet(){sheet('Change password','<label for="n1">New password</label><input id="n1" type="password" autocomplete="new-password"><label for="n2">Repeat it</label><input id="n2" type="password" autocomplete="new-password"><button class="btn" id="n-go">Save password</button>');
+  $('n-go').onclick=async function(){var a=$('n1').value;if(a.length<8){toast('Use at least 8 characters');return}if(a!==$('n2').value){toast('Passwords do not match');return}var r=await sb.auth.updateUser({password:a});if(r.error){toast(r.error.message);return}closeSheet();toast('Password changed')}}
+/* ---------- data ---------- */
+async function pageAll(q){var o=[],n=0;for(;;){var r=await q().range(n,n+999);if(r.error)throw r.error;o=o.concat(r.data||[]);if((r.data||[]).length<1000)return o;n+=1000}}
+async function load(){
+  var id=PT.id,r;
+  try{
+    r=await Promise.all([
+      pageAll(function(){return sb.from('program_protocols').select('*').eq('patient_id',id).order('start_date').order('id')}),
+      pageAll(function(){return sb.from('program_dose_logs').select('*').eq('patient_id',id).gte('scheduled_date',addD(-SHOWN_DAYS)).order('id')}),
+      pageAll(function(){return sb.from('program_scans').select('*').eq('patient_id',id).order('id')}),
+      pageAll(function(){return sb.from('program_requests').select('*').eq('patient_id',id).order('created_at',{ascending:false}).order('id')}),
+      pageAll(function(){return sb.from('program_reference').select('*').eq('visible',true).order('sort').order('name')})]);
+  }catch(e){$('netBar').textContent='Could not reach the clinic. What you see may be out of date.';$('netBar').style.display='';$('syncState').innerHTML='<span class="syncdot err"></span>Offline';return false}
+  DB={meds:r[0].map(toMed),logs:r[1].map(toLog),scans:r[2].map(toScan),reqs:r[3],refs:r[4]};
+  $('netBar').style.display='none';$('syncState').innerHTML='<span class="syncdot ok"></span>Up to date';return true;
+}
+function render(){
+  var h=new Date().getHours();
+  $('greet').textContent=(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+(PT?', '+PT.name.split(' ')[0]:'');
+  $('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  renderToday();renderMeds();renderScans();renderCal();renderLearn();
+  $('acctName').textContent=PT?PT.name:'';$('acctLine').textContent=ME?ME.email:'';
+}
+function go(v){
+  [].slice.call(document.querySelectorAll('.view')).forEach(function(s){s.classList.toggle('on',s.id==='v-'+v)});
+  [].slice.call(document.querySelectorAll('nav button')).forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
+  window.scrollTo(0,0);
+}
+async function boot(){
+  var s=(await sb.auth.getSession()).data.session;
+  if(!s){gate('Sign in','Your protocol, on every device you use.',true);return}
+  ME=s.user;gate('Loading','One moment.');
+  var p=await sb.from('program_patients').select('*').eq('user_id',ME.id).maybeSingle();
+  if(p.error){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
+  if(!p.data){var st=await sb.from('program_staff').select('user_id').eq('user_id',ME.id).maybeSingle();if(st.data){location.replace('program.html');return}
+    gate('Not set up yet','This login is not linked to a program. Call or text the clinic at 631-675-0516.',false,true);return}
+  if(!p.data.active){gate('Program not active','Call or text the clinic at 631-675-0516.',false,true);return}
+  PT=p.data;
+  if(!(await load())){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
+  render();$('gate').classList.remove('on');
+  sb.from('program_patients').update({last_seen_at:new Date().toISOString()}).eq('id',PT.id).then(function(){});
+  sb.from('program_activity').insert({patient_id:PT.id,event:'open'}).then(function(){});
+}
+/* reopened from the home screen: pick up the clinic's changes and a new day */
+var lastLoad=Date.now();
+document.addEventListener('visibilitychange',async function(){if(document.visibilityState!=='visible'||!PT||Date.now()-lastLoad<60000)return;lastLoad=Date.now();if(await load()&&PT)render()});
+boot();
+</script>
+</body>
+</html>
