@@ -312,7 +312,7 @@ function setTabs(list){$("tabs").innerHTML=list.map(function(t){return '<button 
 /* ====================================================================
    ADMIN
 ==================================================================== */
-var A={clinic:{},dismissed:{},patients:[],protos:[],logs:[],activity:[],filter:"all",q:"",openId:null};
+var A={reqs:[],refs:[],reqAll:false,clinic:{},dismissed:{},patients:[],protos:[],logs:[],activity:[],filter:"all",q:"",openId:null};
 async function pageAll(q){var out=[],n=0;for(;;){var r=await q().range(n,n+999);if(r.error)return r;out=out.concat(r.data||[]);if((r.data||[]).length<1000)return {data:out};n+=1000}}
 /* one key per medication, whatever it is called: "TRT" and "Testosterone", "Tirzepatide 5mg" and "Tirzepatide" */
 function medKey(n){
@@ -364,10 +364,13 @@ async function loadAdmin(){
     sb.from("program_activity").select("patient_id,event,at").gte("at",new Date(Date.now()-30*864e5).toISOString()).order("at",{ascending:false}).limit(3000),
     pageAll(function(){return sb.from("program_clinic").select("*").order("client_id")}),
     sb.from("program_med_dismissed").select("client_id,med_key"),
-    sb.from("program_patient_notes").select("patient_id,notes")
+    sb.from("program_patient_notes").select("patient_id,notes"),
+    sb.from("program_requests").select("*").order("created_at",{ascending:false}).limit(500),
+    sb.from("program_reference").select("*").order("sort").order("name")
   ]);
   var err=r.map(function(x){return x.error}).filter(Boolean)[0];if(err){toast(err.message);console.error(err)}
   A.patients=r[0].data||[];A.protos=r[1].data||[];A.logs=r[2].data||[];A.activity=r[3].data||[];
+  A.reqs=r[7].data||[];A.refs=r[8].data||[];
   A.clinic={};(r[4].data||[]).forEach(function(c){A.clinic[c.client_id]=c});
   A.dismissed={};(r[5].data||[]).forEach(function(d){A.dismissed[d.client_id+"|"+d.med_key]=1});
   var nt={};(r[6].data||[]).forEach(function(n){nt[n.patient_id]=n.notes});A.patients.forEach(function(p){p.notes=nt[p.id]||""});
@@ -376,7 +379,7 @@ function pProtos(pid){return A.protos.filter(function(p){return p.patient_id===p
 function pLogs(pid){return A.logs.filter(function(l){return l.patient_id===pid})}
 function pStatus(p){return patientStatus(pProtos(p.id),pLogs(p.id))}
 function usageOf(p){var a=A.activity.filter(function(x){return x.patient_id===p.id});var opens7=a.filter(function(x){return x.event==="open"&&Date.now()-new Date(x.at)<7*864e5}).length;return {last:p.last_seen_at,opens7:opens7}}
-async function startAdmin(){curTab=location.hash.replace("#","")||"board";if(["board","patients","staff"].indexOf(curTab)<0)curTab="board";await loadAdmin();handleDeepLink();render()}
+async function startAdmin(){curTab=location.hash.replace("#","")||"board";if(["board","patients","requests","reference","staff"].indexOf(curTab)<0)curTab="board";await loadAdmin();handleDeepLink();render()}
 function handleDeepLink(){
   var q=new URLSearchParams(location.search);var cid=q.get("client");if(!cid)return;
   history.replaceState(null,"",location.pathname+location.hash);
@@ -391,10 +394,10 @@ function render(){
   var active=A.patients.filter(function(p){return p.active});
   var stats=active.map(function(p){return {p:p,st:pStatus(p),u:usageOf(p)}});
   var nOver=stats.filter(function(s){return s.st.overdue.length}).length,nToday=stats.filter(function(s){return !s.st.overdue.length&&s.st.today.length}).length;
-  var tabs=[{id:"board",label:"Due board",n:nOver+nToday,cls:nOver?"":"amber"},{id:"patients",label:"Patients"}];
+  var tabs=[{id:"board",label:"Due board",n:nOver+nToday,cls:nOver?"":"amber"},{id:"patients",label:"Patients"},{id:"requests",label:"Requests",n:A.reqs.filter(function(r){return r.status==="new"}).length},{id:"reference",label:"Reference"}];
   if(role==="admin")tabs.push({id:"staff",label:"Staff"});
   setTabs(tabs);
-  if(curTab==="board")renderBoard(stats);else if(curTab==="patients")renderPatients();else renderStaff();
+  if(curTab==="board")renderBoard(stats);else if(curTab==="patients")renderPatients();else if(curTab==="requests")renderRequests();else if(curTab==="reference")renderReference();else renderStaff();
 }
 function renderBoard(stats){
   var nOver=stats.filter(function(s){return s.st.overdue.length}).length;
@@ -490,8 +493,10 @@ function renderPatientDetail(id){
   else{h+='<div class="list">';recent.forEach(function(s){var l=s.log;var cls=l?(l.status==="taken"?"done":"skipped"):(s.at<new Date(Date.now()-GRACE_HOURS*36e5)?"overdue":"today");var txt=l?(l.status==="taken"?"Taken "+fmtAgo(l.taken_at):"Skipped")+(l.note?" · "+esc(l.note):""):(cls==="overdue"?"Missed":"Due");
     h+='<div class="item '+cls+'"><div class="grow"><div class="t">'+esc(s.protocol.medication)+' <span class="muted" style="font-weight:400">'+esc(doseText(s.protocol))+'</span></div><div class="s">'+fmtDate(s.date)+' '+fmtTime(s.time)+' · '+txt+'</div></div>'+(l?'<button class="btn ghost sm" data-unlog="'+l.id+'">Undo</button>':"")+'</div>'});h+='</div>'}
   h+='</div>';
+  var myReq=A.reqs.filter(function(r){return r.patient_id===id&&REQ_OPEN.indexOf(r.status)>=0});
+  if(myReq.length)h='<div class="card"><h2>Open requests</h2><div class="list">'+myReq.map(reqRow).join("")+'</div></div>'+h;
   $("main").innerHTML=h;
-  wireMustSet();
+  wireMustSet();wireReqs();
   $("back").onclick=function(){A.openId=null;render()};
   $("editP").onclick=function(){editPatient(p)};
   if($("mkLogin"))$("mkLogin").onclick=function(){loginSheet(p,"create_login")};
@@ -589,6 +594,55 @@ function editProto(x,pid,isCopy,bought){
   };
   if(!isNew)$("eDel").onclick=async function(){closeSheet();if(!await confirmDlg("Delete this medication and its dose history?","Delete"))return;var r=await sb.from("program_protocols").delete().eq("id",x.id);if(r.error){toast(r.error.message);return}await loadAdmin();render()};
 }
+/* ---------- medication requests and reference ---------- */
+var REQ_OPEN=["new","reviewing","approved","ready"];
+var REQ_LABEL={"new":"Sent","reviewing":"Being reviewed","approved":"Approved","ready":"Ready for pickup","declined":"Not approved","done":"Completed","cancelled":"Cancelled"};
+var REQ_CLS={"new":"red","reviewing":"amber","approved":"good","ready":"good","declined":"slate","done":"slate","cancelled":"slate"};
+function reqPill(r){return '<span class="pill '+(role==="patient"&&r.status==="new"?"amber":REQ_CLS[r.status])+'">'+(role!=="patient"&&r.status==="new"?"New":REQ_LABEL[r.status])+'</span>'}
+function reqRow(r){var p=A.patients.filter(function(x){return x.id===r.patient_id})[0]||{name:"Unknown"};
+  return '<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:200px"><div class="t">'+esc(p.name)+': '+esc(r.item)+' '+reqPill(r)+'</div><div class="s">'+(r.kind==="refill"?"Refill":"New to them")+' · '+fmtAgo(r.created_at)+(p.phone?' · '+esc(p.phone):"")+'</div>'+(r.patient_note?'<div class="small" style="margin-top:4px;white-space:pre-wrap">"'+esc(r.patient_note)+'"</div>':"")+(r.reply?'<div class="small muted" style="margin-top:4px;white-space:pre-wrap">Reply: '+esc(r.reply)+'</div>':"")+'</div>'+(r.status==="approved"||r.status==="ready"?'<button class="btn ghost sm" data-rsched="'+r.id+'">Set schedule</button>':"")+(r.status==="cancelled"?"":'<button class="btn sm" data-req="'+r.id+'">Respond</button>')+'</div>'}
+function wireReqs(){
+  [].forEach.call($("main").querySelectorAll("[data-req]"),function(b){b.onclick=function(){reqSheet(A.reqs.filter(function(r){return r.id===b.dataset.req})[0])}});
+  [].forEach.call($("main").querySelectorAll("[data-rsched]"),function(b){b.onclick=function(){var r=A.reqs.filter(function(x){return x.id===b.dataset.rsched})[0];A.openId=r.patient_id;curTab="patients";render();
+    var prev=pProtos(r.patient_id).filter(function(x){return x.medication===r.item}).pop();
+    if(prev)editProto(prev,r.patient_id);else editProto({medication:r.item,dose_unit:"mg",route:ROUTES[0],schedule_type:"daily",interval_days:2,weekdays:[1,3,5],times:["08:00"],start_date:todayISO(),active:true},r.patient_id,true)}});
+}
+function renderRequests(){
+  var open=A.reqs.filter(function(r){return REQ_OPEN.indexOf(r.status)>=0}),closed=A.reqs.filter(function(r){return REQ_OPEN.indexOf(r.status)<0});
+  open.sort(function(a,b){return (a.status==="new"?0:1)-(b.status==="new"?0:1)||(a.created_at<b.created_at?-1:1)});
+  var h='<div class="card"><h2>Open requests</h2><p class="muted small" style="margin-top:0">A request is not an order. A clinician must approve it before anything is dispensed.</p>'+(open.length?'<div class="list">'+open.map(reqRow).join("")+'</div>':'<div class="empty">No open requests.</div>')+'</div>';
+  if(closed.length)h+='<div class="card"><h2>Closed</h2><div class="list">'+(A.reqAll?closed:closed.slice(0,10)).map(reqRow).join("")+'</div>'+(closed.length>10&&!A.reqAll?'<button class="btn ghost sm" id="rqAll" style="margin-top:10px">Show all '+closed.length+'</button>':"")+'</div>';
+  $("main").innerHTML=h;wireReqs();if($("rqAll"))$("rqAll").onclick=function(){A.reqAll=true;render()};
+}
+function reqSheet(r){
+  var p=A.patients.filter(function(x){return x.id===r.patient_id})[0]||{name:""};
+  openSheet('<h2>'+esc(p.name)+': '+esc(r.item)+'</h2>'+(r.patient_note?'<p class="small" style="white-space:pre-wrap">"'+esc(r.patient_note)+'"</p>':"")+
+    '<div class="field"><label for="rSt">Status (the patient sees this)</label><select id="rSt">'+["new","reviewing","approved","ready","declined","done"].map(function(k){return '<option value="'+k+'"'+(k===r.status?" selected":"")+'>'+(k==="new"?"New":k==="approved"?"Approved by clinician":REQ_LABEL[k])+'</option>'}).join("")+'</select></div>'+
+    '<div class="field"><label for="rRe">Reply to patient (optional)</label><textarea id="rRe" maxlength="1000" placeholder="e.g. Please book a visit so we can go over this.">'+esc(r.reply||"")+'</textarea></div><div class="row"><button class="btn" id="rSave">Save</button><button class="btn ghost" id="rNo">Cancel</button></div>');
+  $("rNo").onclick=closeSheet;
+  $("rSave").onclick=async function(){var x=await sb.from("program_requests").update({status:$("rSt").value,reply:$("rRe").value.trim()||null,handled_by:me.id}).eq("id",r.id);if(x.error){toast(x.error.code==="23505"?"This patient already has an open request for that":x.error.message);return}closeSheet();await loadAdmin();render();toast("Saved")};
+}
+function refCls(l){return /^FDA-approved/.test(l)?"good":/^Limited/.test(l)?"amber":"slate"}
+function refBody(r){return '<div class="small" style="margin-top:6px">'+esc(r.summary)+'</div>'+(r.status_note?'<div class="small" style="margin-top:8px"><b>FDA status:</b> '+esc(r.status_note)+'</div>':"")+(r.cautions?'<div class="small" style="margin-top:8px"><b>Good to know:</b> '+esc(r.cautions)+'</div>':"")}
+function byCat(list){var o=[],m={};list.forEach(function(r){if(!m[r.category]){m[r.category]=[];o.push(r.category)}m[r.category].push(r)});return o.map(function(c){return [c,m[c]]})}
+function renderReference(){
+  var h='<div class="card"><div class="row"><h2 class="grow" style="margin:0">Patient reference</h2><button class="btn sm" id="refAdd">+ Add</button></div><p class="muted small" style="margin-bottom:0">This is what patients read under Learn. Have a clinician review each entry. Hidden entries are only seen by staff.</p></div>';
+  byCat(A.refs).forEach(function(g){h+='<div class="card"><h2>'+esc(g[0])+'</h2>'+g[1].map(function(r){return '<div class="proto '+(r.visible?"":"off")+'"><div class="h"><span class="t">'+esc(r.name)+'</span><span class="pill '+refCls(r.status_label)+'">'+esc(r.status_label)+'</span>'+(r.visible?"":'<span class="pill red">Hidden</span>')+(r.visible&&!r.requestable?'<span class="pill slate">Requests off</span>':"")+'<span class="right"></span><button class="btn ghost sm" data-ref="'+r.id+'">Edit</button></div>'+refBody(r)+'</div>'}).join("")+'</div>'});
+  $("main").innerHTML=h;$("refAdd").onclick=function(){refSheet(null)};
+  [].forEach.call($("main").querySelectorAll("[data-ref]"),function(b){b.onclick=function(){refSheet(A.refs.filter(function(r){return r.id===b.dataset.ref})[0])}});
+}
+function refSheet(r){
+  var v=r||{name:"",category:"",status_label:"Not FDA approved",summary:"",status_note:"",cautions:"",visible:false,requestable:false,sort:100};
+  function sel(id,l,on){return '<div class="field"><label for="'+id+'">'+l+'</label><select id="'+id+'"><option value="1"'+(on?" selected":"")+'>Yes</option><option value="0"'+(on?"":" selected")+'>No</option></select></div>'}
+  function ta(id,l,t){return '<div class="field"><label for="'+id+'">'+l+'</label><textarea id="'+id+'" style="min-height:90px">'+esc(t||"")+'</textarea></div>'}
+  var labels=["FDA-approved uses","Limited FDA-approved use","Not currently FDA approved","Not FDA approved","Investigational"];
+  openSheet('<h2>'+(r?"Edit entry":"New entry")+'</h2><div class="field"><label for="xN">Name</label><input id="xN" value="'+esc(v.name)+'"></div><div class="grid2"><div class="field"><label for="xC">Group</label><input id="xC" list="xCl" value="'+esc(v.category)+'"><datalist id="xCl">'+byCat(A.refs).map(function(g){return '<option value="'+esc(g[0])+'">'}).join("")+'</datalist></div><div class="field"><label for="xL">FDA label</label><select id="xL">'+labels.map(function(l){return '<option'+(l===v.status_label?" selected":"")+'>'+l+'</option>'}).join("")+'</select></div></div>'+ta("xS","What it is",v.summary)+ta("xF","FDA status",v.status_note)+ta("xG","Good to know (cautions)",v.cautions)+'<div class="grid2">'+sel("xV","Show to patients",v.visible)+sel("xR","Patients can request it",v.requestable)+'</div><div class="row"><button class="btn" id="xSave">Save</button><button class="btn ghost" id="xNo">Cancel</button>'+(r?'<button class="btn danger right" id="xDel">Delete</button>':"")+'</div>');
+  $("xNo").onclick=closeSheet;
+  $("xSave").onclick=async function(){var d={name:$("xN").value.trim(),category:$("xC").value.trim()||"Other",status_label:$("xL").value,summary:$("xS").value.trim(),status_note:$("xF").value.trim()||null,cautions:$("xG").value.trim()||null,visible:$("xV").value==="1",requestable:$("xR").value==="1",sort:v.sort,updated_by:me.id};
+    if(!d.name||!d.summary){toast("Name and description are required");return}
+    var x=r?await sb.from("program_reference").update(d).eq("id",r.id):await sb.from("program_reference").insert(d);if(x.error){toast(x.error.code==="23505"?"There is already an entry with that name":x.error.message);return}closeSheet();await loadAdmin();render();toast("Saved")};
+  if(r)$("xDel").onclick=async function(){if(!await confirmDlg("Delete "+r.name+" from the reference?","Delete"))return;var x=await sb.from("program_reference").delete().eq("id",r.id);if(x.error){toast(x.error.message);return}await loadAdmin();render()};
+}
 async function renderStaff(){
   $("main").innerHTML='<div class="card"><h2>Staff logins</h2><div class="muted small">Staff see every patient, set protocols and create patient logins. Admins can also manage staff.</div><div id="staffList" style="margin-top:12px"><div class="muted">Loading…</div></div><div class="row" style="margin-top:14px"><input class="search grow" id="sEmail" type="email" placeholder="email@bealpha.us" autocapitalize="off"><select id="sRole" style="border:1px solid var(--line);border-radius:999px;padding:9px 12px"><option value="staff">Staff</option><option value="admin">Admin</option></select><button class="btn" id="sAdd">Add</button></div><div id="sOut"></div></div>';
   try{var j=await callAdmin({action:"list_staff"});
@@ -601,14 +655,14 @@ async function renderStaff(){
 /* ====================================================================
    PATIENT
 ==================================================================== */
-var P={protos:[],logs:[]};
+var P={protos:[],logs:[],reqs:[],refs:[],q:""};
 async function loadPatient(){
   var t=todayISO();
-  var r=await Promise.all([sb.from("program_protocols").select("*").eq("patient_id",myPatient.id).order("start_date"),sb.from("program_dose_logs").select("*").eq("patient_id",myPatient.id).gte("scheduled_date",addDays(t,-45))]);
-  P.protos=r[0].data||[];P.logs=r[1].data||[];
+  var r=await Promise.all([sb.from("program_protocols").select("*").eq("patient_id",myPatient.id).order("start_date"),sb.from("program_dose_logs").select("*").eq("patient_id",myPatient.id).gte("scheduled_date",addDays(t,-45)),sb.from("program_requests").select("*").eq("patient_id",myPatient.id).order("created_at",{ascending:false}).limit(50),sb.from("program_reference").select("*").eq("visible",true).order("sort").order("name")]);
+  P.protos=r[0].data||[];P.logs=r[1].data||[];P.reqs=r[2].data||[];P.refs=r[3].data||[];
 }
 async function startPatient(){
-  curTab=location.hash.replace("#","")||"today";if(["today","protocol","history","account"].indexOf(curTab)<0)curTab="today";
+  curTab=location.hash.replace("#","")||"today";if(["today","protocol","requests","learn","history","account"].indexOf(curTab)<0)curTab="today";
   await loadPatient();render();
   /* usage tracking */
   sb.from("program_patients").update({last_seen_at:new Date().toISOString()}).eq("id",myPatient.id).then(function(){});
@@ -616,7 +670,7 @@ async function startPatient(){
 }
 function renderPatient(){
   var st=patientStatus(P.protos,P.logs);
-  setTabs([{id:"today",label:"Today",n:st.overdue.length+st.today.length,cls:st.overdue.length?"":"amber"},{id:"protocol",label:"My protocol"},{id:"history",label:"History"},{id:"account",label:"Account"}]);
+  setTabs([{id:"today",label:"Today",n:st.overdue.length+st.today.length,cls:st.overdue.length?"":"amber"},{id:"protocol",label:"My protocol"},{id:"requests",label:"Requests"},{id:"learn",label:"Learn"},{id:"history",label:"History"},{id:"account",label:"Account"}]);
   var h="";
   if(curTab==="today"){
     var hr=new Date().getHours(),g=hr<12?"Good morning":hr<18?"Good afternoon":"Good evening";
@@ -640,6 +694,13 @@ function renderPatient(){
     function block(title,list){if(!list.length)return "";var s='<div class="card"><h2>'+title+'</h2>';list.forEach(function(x){s+='<div class="proto"><div class="h"><span class="t">'+esc(x.medication)+'</span>'+(x.phase_label?'<span class="pill slate">'+esc(x.phase_label)+'</span>':"")+'</div><div class="i"><b>'+esc(doseText(x))+'</b>'+(x.route?' · '+esc(x.route):"")+'</div><div class="i">'+esc(schedText(x))+'</div>'+(x.instructions?'<div class="ins">'+esc(x.instructions)+'</div>':"")+'</div>'});return s+'</div>'}
     h+=block("Current",cur)+block("Starting later",later)+block("Completed",past);
     h+='<p class="faint small">Questions about your protocol? Call or text the clinic at 631-675-0516.</p>';
+  }else if(curTab==="requests"){
+    var openR=P.reqs.filter(function(r){return REQ_OPEN.indexOf(r.status)>=0}),oldR=P.reqs.filter(function(r){return REQ_OPEN.indexOf(r.status)<0});
+    function pr(r){return '<div class="item" style="flex-wrap:wrap"><div class="grow"><div class="t">'+esc(r.item)+' '+reqPill(r)+'</div><div class="s">'+(r.kind==="refill"?"Refill":"New")+' · '+fmtAgo(r.created_at)+'</div>'+(r.reply?'<div class="small" style="margin-top:4px;white-space:pre-wrap"><b>Clinic:</b> '+esc(r.reply)+'</div>':"")+'</div>'+(r.status==="new"?'<button class="btn ghost sm" data-rcancel="'+r.id+'">Cancel</button>':"")+'</div>'}
+    h+='<div class="card"><h2>Request medication</h2><p class="muted small" style="margin-top:0">Ask for a refill, or ask about something new. A clinician reviews every request, and you may need a visit or lab work first.</p><div class="row"><button class="btn" id="rqRefill">Request a refill</button><button class="btn ghost" id="rqNew">Ask about something new</button></div><p class="muted small" style="margin-bottom:0">Requests are not watched around the clock. For a side effect or question, call or text 631-675-0516. For an emergency, call 911.</p></div>';
+    h+='<div class="card"><h2>My requests</h2>'+(openR.length?'<div class="list">'+openR.map(pr).join("")+'</div>':'<div class="muted small">No open requests.</div>')+(oldR.length?'<h3>Past</h3><div class="list">'+oldR.map(pr).join("")+'</div>':"")+'</div>';
+  }else if(curTab==="learn"){
+    h+='<div class="card"><h2>Learn</h2><p class="small" style="margin-top:0">Plain descriptions of what we discuss at the clinic. This is general information, not medical advice or a promise of results. Many of these are not FDA approved, and research in people may be limited.</p><p class="small"><b>Tell your clinician first</b> if you are pregnant, trying to conceive or breastfeeding, have ever had cancer, have a heart, kidney or liver condition, or take other medication. Some of these are banned in drug-tested sports and jobs.</p><input class="search" id="lq" placeholder="Search" aria-label="Search" value="'+esc(P.q)+'"></div><div id="lres"></div>';
   }else if(curTab==="history"){
     h+='<div class="card"><h2>Last 30 days</h2>';
     var t=todayISO(),from=addDays(t,-29),lk={};P.logs.forEach(function(l){lk[logKey(l)]=l});
@@ -665,8 +726,26 @@ function renderPatient(){
   [].forEach.call($("main").querySelectorAll("[data-log]"),function(b){b.onclick=function(){var s=st.slots.filter(function(x){return x.key===b.dataset.k})[0];logDose(s,b.dataset.log,myPatient.id)}});
   [].forEach.call($("main").querySelectorAll("[data-late]"),function(b){b.onclick=function(){var s=slotsRange(P.protos,addDays(todayISO(),-29),todayISO()).filter(function(x){return x.key===b.dataset.late})[0];logDose(s,"taken",myPatient.id)}});
   [].forEach.call($("main").querySelectorAll("[data-undo]"),function(b){b.onclick=async function(){var r=await sb.from("program_dose_logs").delete().eq("id",b.dataset.undo);if(r.error)toast(r.error.message);else{await loadPatient();render()}}});
+  if($("rqRefill"))$("rqRefill").onclick=function(){askSheet("refill")};
+  if($("rqNew"))$("rqNew").onclick=function(){askSheet("new")};
+  [].forEach.call($("main").querySelectorAll("[data-rcancel]"),function(b){b.onclick=async function(){if(!await confirmDlg("Cancel this request?","Cancel request"))return;var r=await sb.from("program_requests").update({status:"cancelled"}).eq("id",b.dataset.rcancel);if(r.error)toast(r.error.message);await loadPatient();render()}});
+  if($("lq")){$("lq").oninput=function(){P.q=this.value;drawLearn()};drawLearn()}
   if($("skipAll"))$("skipAll").onclick=async function(){var rows=st.overdue.filter(function(s){return s.date!==todayISO()}).map(function(s){return {patient_id:myPatient.id,protocol_id:s.protocol.id,scheduled_date:s.date,scheduled_time:s.time,status:"skipped",taken_at:new Date().toISOString(),logged_by:me.id}});var r=await sb.from("program_dose_logs").upsert(rows,{onConflict:"protocol_id,scheduled_date,scheduled_time"});if(r.error){toast(r.error.message);return}await loadPatient();render();toast("Skipped")};
   if($("aSave"))$("aSave").onclick=async function(){var a=$("aPw").value,b=$("aPw2").value;if(a.length<8){toast("Use at least 8 characters");return}if(a!==b){toast("Passwords do not match");return}var r=await sb.auth.updateUser({password:a});toast(r.error?r.error.message:"Password changed");if(!r.error){$("aPw").value="";$("aPw2").value=""}};
+}
+function drawLearn(){
+  var q=P.q.trim().toLowerCase(),list=P.refs.filter(function(r){return !q||(r.name+" "+r.category+" "+r.summary).toLowerCase().indexOf(q)>=0});
+  $("lres").innerHTML=list.length?byCat(list).map(function(g){return '<div class="card"><h2>'+esc(g[0])+'</h2>'+g[1].map(function(r){return '<details class="proto"'+(q?" open":"")+'><summary style="cursor:pointer"><b>'+esc(r.name)+'</b> <span class="pill '+refCls(r.status_label)+'">'+esc(r.status_label)+'</span></summary>'+refBody(r)+(r.requestable?'<button class="btn ghost sm" style="margin-top:10px" data-ask="'+esc(r.name)+'">Ask about this</button>':"")+'</details>'}).join("")+'</div>'}).join(""):'<div class="card"><div class="empty">Nothing found.</div></div>';
+  [].forEach.call($("lres").querySelectorAll("[data-ask]"),function(b){b.onclick=function(){askSheet("new",b.dataset.ask)}});
+}
+function askSheet(kind,pick){
+  var names=kind==="refill"?P.protos.map(function(p){return p.medication}).filter(function(n,i,a){return a.indexOf(n)===i}):P.refs.filter(function(r){return r.requestable}).map(function(r){return r.name});
+  if(!names.length){toast(kind==="refill"?"You have no medications on your protocol yet":"Nothing to request right now. Please call the clinic.");return}
+  openSheet('<h2>'+(kind==="refill"?"Request a refill":"Ask about something new")+'</h2><div class="field"><label for="qI">Medication</label><select id="qI">'+names.map(function(n){return '<option'+(n===pick?" selected":"")+'>'+esc(n)+'</option>'}).join("")+'</select></div><div class="field"><label for="qN">'+(kind==="refill"?"Anything we should know? (side effects, how much is left)":"Why are you interested, and any health changes or medications?")+'</label><textarea id="qN" maxlength="1000"></textarea></div><p class="muted small">This sends a request to the clinic. It is not a prescription or an order, and you are not charged.</p><div class="row"><button class="btn" id="qGo">Send request</button><button class="btn ghost" id="qNo">Cancel</button></div>');
+  $("qNo").onclick=closeSheet;
+  $("qGo").onclick=async function(){$("qGo").disabled=true;var r=await sb.from("program_requests").insert({patient_id:myPatient.id,kind:kind,item:$("qI").value,patient_note:$("qN").value.trim()||null});
+    if(r.error){$("qGo").disabled=false;toast(r.error.code==="23505"?"You already have an open request for that":"Could not send. Please try again or call the clinic.");return}
+    closeSheet();curTab="requests";location.hash=curTab;await loadPatient();render();toast("Request sent")};
 }
 function doseCard(s,state){
   var p=s.protocol;
@@ -677,7 +756,7 @@ function doseCard(s,state){
   return h+'</div></div>';
 }
 
-setInterval(async function(){if((role==="admin"||role==="staff")&&curTab==="board"&&!document.hidden&&!$("sheetBg").classList.contains("on")){await loadAdmin();if(curTab==="board"&&!$("sheetBg").classList.contains("on"))render()}},60000);
+setInterval(async function(){if((role==="admin"||role==="staff")&&(curTab==="board"||curTab==="requests")&&!document.hidden&&!$("sheetBg").classList.contains("on")){await loadAdmin();if((curTab==="board"||curTab==="requests")&&!$("sheetBg").classList.contains("on"))render()}},60000);
 window.addEventListener("hashchange",function(){var t=location.hash.replace("#","");if(t&&t!==curTab&&role){curTab=t;render()}});
 boot();
 </script>
