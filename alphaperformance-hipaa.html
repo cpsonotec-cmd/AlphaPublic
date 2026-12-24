@@ -12440,7 +12440,21 @@ window.startClinicApp = function(){
   var syncHold=true;             // no pushes until the unlock liveness check has run (and any conflict is resolved)
   var conflictPending=null;      // {cloud} when another device saved after this one and the user has not chosen yet
   var syncInFlight=false, syncRetryTimer=null, lastAuditedErr="", storageBlocked=false, authNote="", dbRead=null;
-  function syncHeaders(extra, token){ var h={apikey:SYNC_KEY, Authorization:"Bearer "+(token||SYNC_KEY)}; if(extra) for(var k in extra) h[k]=extra[k]; return h; }
+  // ---- Workspace access key (24 Dec 2026) ----
+  // The cloud tables only answer devices that belong to this clinic. The proof is derived from the encryption key, so a device
+  // that can unlock the records gets access with no extra sign-in. It is kept on the device so the next start can reach the cloud
+  // before unlock. It cannot decrypt anything. A new or cleared device joins with a one-time code from an administrator.
+  var cloudKey=lsGet("cloud_key","")||"", ckDone=false, ckAt=0, bootToken=null;
+  async function cloudKeyInit(raw){
+    if(ckDone || !raw || !syncEnabled || Date.now()-ckAt<30000) return; ckAt=Date.now();
+    try{
+      var pre=enc.encode("alpha-workspace-access-v1:"), buf=new Uint8Array(pre.length+raw.length); buf.set(pre); buf.set(raw,pre.length);
+      var k=Array.prototype.map.call(new Uint8Array(await crypto.subtle.digest("SHA-256",buf)),function(b){ return ("0"+b.toString(16)).slice(-2); }).join("");
+      var r=await rawFetch(SYNC_URL+"/rest/v1/rpc/workspace_checkin", {method:"POST", headers:{"Content-Type":"application/json", apikey:SYNC_KEY, Authorization:"Bearer "+SYNC_KEY, "x-workspace-key":k}, body:"{}"});
+      if(r.ok && (await r.json())===true){ cloudKey=k; lsSet("cloud_key",k); ckDone=true; bootToken=null; }
+    }catch(e){}
+  }
+  function syncHeaders(extra, token){ var h={apikey:SYNC_KEY, Authorization:"Bearer "+(token||SYNC_KEY)}; if(cloudKey) h["x-workspace-key"]=cloudKey; if(extra) for(var k in extra) h[k]=extra[k]; return h; }
   function rawFetch(u,o){ return (window.__syncGuardRawFetch||window.fetch)(u,o); } // stamp reads must not be adopted by Sync Guard
   function tsv(v){ var t=Date.parse(v||""); return isNaN(t)?0:t; }
   function fmtTs(v){ return v ? new Date(v).toLocaleString() : "never"; }
@@ -12497,6 +12511,8 @@ window.startClinicApp = function(){
   var sessPromise=null; // one refresh at a time: a refresh token is single use
   async function ensureSession(){ if(sessPromise) return sessPromise; sessPromise=ensureSessionInner(); try{ return await sessPromise; } finally{ sessPromise=null; } }
   async function ensureSessionInner(){
+    if(!ckDone && dkRawMem) await cloudKeyInit(dkRawMem);
+    if(bootToken) return {ok:true, token:bootToken};
     var a=readAuth();
     if(!a || !a.access_token || !a.refresh_token){ authNote="No cloud sign-in on this device; using the project key."; return {ok:false, reason:"no-session"}; }
     var iss=jwtIss(a.access_token);
@@ -13449,9 +13465,11 @@ window.startClinicApp = function(){
       (note?'<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#FEF3F2;color:#B42318;font-weight:600">'+escp(note)+'</div>':'')+
       (conflictPending?'<button class="hipbtn sm" id="wsResolve" style="margin-top:8px">Choose which copy to keep</button>':'')+
       (recTableOk && !recLive && !recSt.migrating && isAdmin()?'<button class="hipbtn sm" id="wsRecOn" style="margin-top:8px">Turn on per-record sync</button> ':'')+
+      (isAdmin()?' <button class="hipbtn ghost sm" id="wsAddDev" style="margin-top:8px">Add a device</button>':'')+
       ' <button class="hipbtn ghost sm" id="wsRecheck" style="margin-top:8px">Re-check the cloud</button></div>';
     if($("wsResolve")) $("wsResolve").onclick=function(){ conflictPrompt(conflictPending.cloud); };
     if($("wsRecOn")) $("wsRecOn").onclick=recConfirmMigrate;
+    if($("wsAddDev")) $("wsAddDev").onclick=addDevice;
     $("wsRecheck").onclick=function(){ renderSyncDetail(true); if(recLive) recPull(); };
   }
 
@@ -13629,7 +13647,51 @@ window.startClinicApp = function(){
   function pwScore(p){ var s=0; if(!p)return 0; if(p.length>=8)s++; if(p.length>=12)s++; if(/[A-Z]/.test(p)&&/[a-z]/.test(p))s++; if(/\d/.test(p))s++; if(/[^A-Za-z0-9]/.test(p))s++; return Math.min(s,4); }
 
   /* ---------- gate ---------- */
-  function showGate(){ $("hipGate").classList.add("show"); $("hipShield").classList.remove("show"); if(!accounts.length) renderCreateAdmin(); else renderSignIn(); }
+  function showGate(){ $("hipGate").classList.add("show"); $("hipShield").classList.remove("show"); if(!accounts.length){ if(syncEnabled && bootPullErr) renderConnect(); else renderCreateAdmin(); } else renderSignIn(); }
+  // no staff list on this device and the cloud did not answer with one: never offer to start a new clinic here
+  function renderConnect(){
+    $("hipAuthBody").innerHTML=
+      '<div class="hiph">Connect this device</div><div class="hipsub">This device is new, or its browser data was cleared. On a device that already works, an administrator opens <b>Security</b>, then <b>Multi-device sync</b>, then <b>Add a device</b>, and gets a one-time code.</div>'+
+      '<div class="hipfld"><label>One-time code</label><input id="hcnCode" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX"></div>'+
+      '<button class="hipbtn" id="hcnGo">Connect</button><div class="hiperr" id="hcnErr"></div>'+
+      '<div style="margin-top:14px;font-size:12.5px;font-weight:600;display:flex;justify-content:space-between"><span id="hcnAdm" style="color:#DC2626;cursor:pointer">No other device? Use the Program portal admin login</span><span id="hcnTry" style="color:#98A2B3;cursor:pointer">Try again</span></div>'+
+      '<div id="hcnAdmBox" style="display:none;margin-top:12px"><div class="hipfld"><label>Portal admin email</label><input id="hcnEm" type="email" autocomplete="username"></div><div class="hipfld"><label>Portal password</label><input id="hcnPw" type="password" autocomplete="current-password"></div><button class="hipbtn ghost" id="hcnAdmGo">Connect with admin login</button></div>'+
+      '<div class="hipnote">Cloud: '+escp(bootPullErr)+'</div>';
+    var err=$("hcnErr");
+    $("hcnTry").onclick=function(){ location.reload(); };
+    $("hcnAdm").onclick=function(){ $("hcnAdmBox").style.display="block"; $("hcnEm").focus(); };
+    $("hcnCode").onkeydown=function(e){ if(e.key==="Enter") $("hcnGo").click(); };
+    async function retryBoot(msg){ bootPullErr=""; await syncBoot(); if(accounts.length){ await idbFlush(4000); renderSignIn(); return true; } err.textContent=msg+(bootPullErr?" ("+bootPullErr+")":""); return false; }
+    $("hcnGo").onclick=async function(){
+      var c=normRec($("hcnCode").value); if(c.length!==12){ err.textContent="Enter the 12-character code."; return; }
+      err.textContent="Connecting\u2026";
+      try{
+        var r=await rawFetch(SYNC_URL+"/rest/v1/rpc/workspace_pair_redeem", {method:"POST", headers:syncHeaders({"Content-Type":"application/json"}), body:JSON.stringify({p_id:await sha256hex("pair-id:"+c)})});
+        var j=r.ok?await r.json():null; if(!j){ err.textContent="That code is not valid. Codes work once and expire after 15 minutes."; return; }
+        cloudKey=await gcmDec(await pairKey(c), j); lsSet("cloud_key",cloudKey);
+      }catch(e){ err.textContent="Could not connect. Check the internet connection and try again."; return; }
+      await retryBoot("Connected, but the staff list could not be loaded.");
+    };
+    $("hcnAdmGo").onclick=async function(){
+      err.textContent="Signing in\u2026";
+      try{ var r=await rawFetch(SYNC_URL+"/auth/v1/token?grant_type=password", {method:"POST", headers:{"Content-Type":"application/json", apikey:SYNC_KEY}, body:JSON.stringify({email:$("hcnEm").value.trim(), password:$("hcnPw").value})}); var j=await r.json();
+        if(!r.ok || !j.access_token){ err.textContent="That email or password is not right."; return; } bootToken=j.access_token; }catch(e){ err.textContent="No connection. Try again."; return; }
+      if(!(await retryBoot("That login cannot open the clinic workspace."))) bootToken=null;
+    };
+  }
+  async function pairKey(c){ return importDK(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode("pair-key:"+c)))); }
+  async function addDevice(){
+    if(!isAdmin()) return;
+    var A="ABCDEFGHJKMNPQRSTVWXYZ23456789", c=""; while(c.length<12){ var b=crypto.getRandomValues(new Uint8Array(1))[0]; if(b<A.length*8) c+=A[b%A.length]; }
+    try{ await ensureSession(); if(!cloudKey) throw 0;
+      var r=await rawFetch(SYNC_URL+"/rest/v1/rpc/workspace_pair_create", {method:"POST", headers:syncHeaders({"Content-Type":"application/json"}), body:JSON.stringify({p_id:await sha256hex("pair-id:"+c), p_blob:await gcmEnc(await pairKey(c), cloudKey)})});
+      if(!r.ok) throw 0;
+    }catch(e){ toast("Could not make a code. Check that this device is synced, then try again."); return; }
+    audit("device_code_created");
+    modal('<div class="hiph">Add a device</div><div class="hipsub">On the new device, open the clinic app and enter this code. It works once and expires in 15 minutes. Staff then sign in as usual.</div><div style="background:#0E1420;color:#fff;border-radius:12px;padding:16px;text-align:center;font-size:21px;letter-spacing:2px;font-weight:700;margin-bottom:12px" id="hadCode">'+c.match(/.{4}/g).join("-")+'</div><button class="hipbtn" id="hadOk">Done</button>');
+    $("hadOk").onclick=closeModal;
+  }
+
   function renderSignIn(){
     $("hipAuthBody").innerHTML=
       '<div class="hiph">Sign in</div><div class="hipsub">Each staff member uses their own account. Access is logged.</div>'+
@@ -13638,7 +13700,7 @@ window.startClinicApp = function(){
       '<button class="hipbtn" id="hsiGo">Sign in</button><div class="hiperr" id="hsiErr"></div>'+
       '<div style="display:flex;justify-content:space-between;margin-top:14px;font-size:12.5px;font-weight:600">'+
         '<span id="hsiForgot" style="color:#DC2626;cursor:pointer">Forgot password?</span>'+
-        '<span id="hsiReset" style="color:#98A2B3;cursor:pointer">Reset workspace</span>'+
+        '<span id="hsiReset" style="color:#98A2B3;cursor:pointer">Reset this device</span>'+
       '</div>'+
       '<div class="hipnote">Records are encrypted on this device. Do not enter real patient data until your BAA and risk assessment are complete (see Security &amp; compliance).</div>';
     $("hsiGo").onclick=doSignIn; $("hsiPass").addEventListener("keydown",function(e){ if(e.key==="Enter")doSignIn(); });
@@ -13680,8 +13742,8 @@ window.startClinicApp = function(){
   }
   function confirmResetWorkspace(){
     $("hipAuthBody").innerHTML=
-      '<div class="hiph">Reset workspace</div>'+
-      '<div class="hipsub">This permanently erases <b>all accounts and all encrypted data</b> on this device and starts over with a new administrator. Use this if you\u2019ve forgotten the password and have no recovery key. It cannot be undone.</div>'+
+      '<div class="hiph">Reset this device</div>'+
+      '<div class="hipsub">This erases the clinic data stored <b>on this device</b>, including any changes that have not reached the cloud. The clinic\u2019s cloud copy and other devices are not affected. To use this device again you need a one-time code from an administrator.</div>'+
       '<div class="hipfld"><label>Type <b>ERASE</b> to confirm</label><input id="hrwWord" autocomplete="off" placeholder="ERASE"></div>'+
       '<button class="hipbtn" id="hrwGo" style="background:#B42318">Erase &amp; start over</button>'+
       '<div class="hiperr" id="hrwErr"></div>'+
@@ -13698,15 +13760,8 @@ window.startClinicApp = function(){
     try{ var keys=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k&&k.indexOf(PFX)===0) keys.push(k); } keys.forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}
     DKKey=null; dkRawMem=null; curUser=null; window.__vaultMem={};
     window.__allowUnload=true;
-    var done=false; function go(){ if(done) return; done=true; try{ location.reload(); }catch(e){} }
-    setTimeout(go, 3000); // always reload, even if the network hangs
-    if(syncEnabled){
-      var empty={ id:SYNC_ID, accounts:[], vault:null, audit:[], updated_at:new Date().toISOString() };
-      fetch(SYNC_URL+"/rest/v1/workspace_sync?on_conflict=id", {method:"POST", headers:syncHeaders({"Content-Type":"application/json", Prefer:"resolution=merge-duplicates,return=minimal"}), body:JSON.stringify(empty)})
-        .then(function(){ return fetch(SYNC_URL+"/rest/v1/workspace_sync?id=eq."+SYNC_ID, {method:"DELETE", headers:syncHeaders({Prefer:"return=minimal"})}); })
-        .then(function(){ return rawFetch(SYNC_URL+"/rest/v1/workspace_sync?id=eq.workspace_audit", {method:"DELETE", headers:syncHeaders({Prefer:"return=minimal"})}); })
-        .then(go).catch(go);
-    } else go();
+    // this device only: the clinic's cloud copy is never erased from a sign-in screen
+    idbFlush(3000).then(function(){ location.reload(); });
   }
   function showRecoveryKey(key, msg, onDone){
     modal('<div class="hiph">Save your recovery key</div><div class="hipsub">'+escp(msg)+'</div>'+
@@ -13724,6 +13779,7 @@ window.startClinicApp = function(){
     try{
       var kek=await deriveKEK(pass, acct.salt);
       var raw=await unwrapDK(kek, acct.wrapped);
+      await withTimeout(cloudKeyInit(raw), 6000);
       var ca=await withTimeout(cloudAccounts(), 6000);
       if(ca){ applyRemovals(ca); if(!findAcct(email)){ err.textContent="This account has been removed. Ask an administrator."; audit("sign_in_blocked_removed", email); return; } }
       DKKey=await importDK(raw); dkRawMem=raw;
