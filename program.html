@@ -328,6 +328,7 @@ async function callAdmin(body){
 
 /* ============ tabs ============ */
 /* the POS warns against two open copies, so a second click goes back to the window already open instead of reloading it */
+if(!window.name)window.name="alphaprogram";
 function openPOS(){var w=window.open("","alphapos");if(!w){toast("Allow pop-ups to open the POS");return}var blank=true;try{blank=w.location.href==="about:blank"}catch(e){blank=false}if(blank)w.location.href=new URL("alphaperformance-hipaa.html",location.href).href;w.focus()}
 var curTab="";
 function setTabs(list){$("tabs").innerHTML=list.map(function(t){return '<button data-t="'+t.id+'" class="'+(t.id===curTab?"on":"")+'">'+esc(t.label)+(t.n!=null?'<span class="n '+(t.n?"":"zero")+' '+(t.cls||"")+'">'+t.n+'</span>':"")+'</button>'}).join("")+'<a href="alphaperformance-hipaa.html" id="posLink" title="Opens in a new window">AlphaApp POS ↗</a>';

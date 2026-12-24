@@ -82,6 +82,10 @@
     }catch(e){ primed=false; window.__programSyncInfo={at:new Date().toISOString(),sent:0,error:String(e&&e.message||e)}; console.warn("[program-sync]",e&&e.message||e); }
     finally{ busy=false; }
   }
+  /* link to the Client App Admin; goes back to its window if this one opened it (or was opened by it) */
+  if(!window.name) window.name="alphapos";
+  var lk=document.getElementById("clientAppLink");
+  if(lk) lk.onclick=function(){ var w=window.open("","alphaprogram"), blank=true; if(!w) return; try{ blank=w.location.href==="about:blank"; }catch(e){ blank=false; } if(blank) w.location.href=new URL("program.html",location.href).href; w.focus(); };
   window.__programSync=run;
   setTimeout(run,8000); setInterval(run,EVERY);
 })();
