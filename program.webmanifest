@@ -1,6 +1,6 @@
 {
- "name": "Alpha Staff Portal",
- "short_name": "Alpha Staff",
+ "name": "AlphaPerformance Client App Admin",
+ "short_name": "Alpha Admin",
  "start_url": "program.html",
  "scope": "./",
  "display": "standalone",

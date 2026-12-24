@@ -6,10 +6,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#11151C">
-<title>Alpha Performance Program</title>
+<title>AlphaPerformance Client App Admin</title>
 <link rel="manifest" href="program.webmanifest">
 <link rel="apple-touch-icon" href="alpha-icon-192.png">
-<meta name="apple-mobile-web-app-title" content="Alpha Staff">
+<meta name="apple-mobile-web-app-title" content="Alpha Admin">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -38,9 +38,11 @@ a{color:var(--brand)}
 .top .brand span{color:var(--brand)}
 .top .who{margin-left:auto;font-size:13px;color:#B9C0CC;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top .ghost{background:transparent;border:1px solid #39404C;color:#fff;border-radius:999px;padding:6px 12px;font-size:13px}
+@media(max-width:640px){.top .who{display:none}.top .ghost{margin-left:auto;white-space:nowrap}.top .brand{font-size:15px}}
 /* tabs */
 .tabs{display:flex;gap:4px;background:var(--ink-2);padding:0 12px;overflow-x:auto}
 .tabs button{flex:0 0 auto;background:none;border:0;border-bottom:3px solid transparent;color:#B9C0CC;padding:11px 12px;font-weight:600;font-size:14px}
+.tabs a{flex:0 0 auto;color:#fff;text-decoration:none;padding:11px 12px;font-weight:600;font-size:14px;border-bottom:3px solid transparent;white-space:nowrap}.tabs a:hover{border-bottom-color:var(--brand)}
 .tabs button.on{color:#fff;border-bottom-color:var(--brand)}
 .tabs .n{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--brand);color:#fff;font-size:11px;margin-left:6px;text-align:center}
 .tabs .n.amber{background:var(--amber)}
@@ -128,7 +130,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
 .toast.on{opacity:1}
 /* login */
 .login{max-width:400px;margin:8vh auto 0}
-.login .logo{font:700 26px 'Space Grotesk',sans-serif;margin-bottom:4px}
+.login .logo{font:700 clamp(18px,5.4vw,23px) 'Space Grotesk',sans-serif;margin-bottom:4px}
 .login .logo span{color:var(--brand)}
 .err{background:var(--red-soft);color:var(--red);padding:10px 12px;border-radius:var(--radius-sm);font-size:14px;margin:8px 0}
 .ok{background:var(--good-soft);color:var(--good-deep);padding:10px 12px;border-radius:var(--radius-sm);font-size:14px;margin:8px 0}
@@ -158,8 +160,8 @@ tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
 
 <div id="loginView" class="hidden">
   <div class="login">
-    <div class="logo">ALPHA<span>PERFORMANCE</span></div>
-    <div class="muted" style="margin-bottom:22px">Staff portal</div>
+    <div class="logo">Alpha<span>Performance</span> Client App Admin</div>
+    <div style="margin-bottom:22px"></div>
     <div class="card">
       <div class="field"><label for="liEmail">Email</label><input id="liEmail" type="email" autocomplete="username" inputmode="email" autocapitalize="off"></div>
       <div class="field"><label for="liPw">Password</label><input id="liPw" type="password" autocomplete="current-password"></div>
@@ -173,7 +175,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
 
 <div id="appView" class="hidden">
   <div class="top">
-    <div class="brand">ALPHA<span>PERFORMANCE</span></div>
+    <div class="brand">Alpha<span>Performance</span> Client App Admin</div>
     <div class="who" id="whoTxt"></div>
     <button class="ghost" id="outBtn">Sign out</button>
   </div>
@@ -319,9 +321,12 @@ async function callAdmin(body){
 }
 
 /* ============ tabs ============ */
+/* the POS warns against two open copies, so a second click goes back to the window already open instead of reloading it */
+function openPOS(){var w=window.open("","alphapos");if(!w){toast("Allow pop-ups to open the POS");return}var blank=true;try{blank=w.location.href==="about:blank"}catch(e){blank=false}if(blank)w.location.href=new URL("alphaperformance-hipaa.html",location.href).href;w.focus()}
 var curTab="";
-function setTabs(list){$("tabs").innerHTML=list.map(function(t){return '<button data-t="'+t.id+'" class="'+(t.id===curTab?"on":"")+'">'+esc(t.label)+(t.n!=null?'<span class="n '+(t.n?"":"zero")+' '+(t.cls||"")+'">'+t.n+'</span>':"")+'</button>'}).join("");
-  [].forEach.call($("tabs").children,function(b){b.onclick=function(){curTab=b.dataset.t;location.hash=curTab;render()}})}
+function setTabs(list){$("tabs").innerHTML=list.map(function(t){return '<button data-t="'+t.id+'" class="'+(t.id===curTab?"on":"")+'">'+esc(t.label)+(t.n!=null?'<span class="n '+(t.n?"":"zero")+' '+(t.cls||"")+'">'+t.n+'</span>':"")+'</button>'}).join("")+'<a href="alphaperformance-hipaa.html" id="posLink" title="Opens in a new window">AlphaApp POS ↗</a>';
+  $("posLink").onclick=function(e){e.preventDefault();openPOS()};
+  [].forEach.call($("tabs").querySelectorAll("button"),function(b){b.onclick=function(){curTab=b.dataset.t;location.hash=curTab;render()}})}
 
 /* ====================================================================
    ADMIN
@@ -625,7 +630,7 @@ function loginSheet(p,action){
   $("lGo").onclick=async function(){$("lGo").disabled=true;try{var j=await callAdmin({action:action,patient_id:p.id,email:$("lEmail").value.trim(),password:$("lPw").value.trim()});
     $("lOut").innerHTML='<div class="ok">Login ready. Give the patient these details:</div><div class="field"><label>Sign in at</label><div class="code" style="font-size:14px">'+esc(PATIENT_URL)+'</div></div><div class="field"><label>Email</label><div class="code" style="font-size:14px">'+esc(j.email)+'</div></div><div class="field"><label>Password</label><div class="code">'+esc(j.password)+'</div></div><button class="btn ghost wide" id="lCopy">Copy to clipboard</button>';
     $("lGo").classList.add("hidden");$("lCancel").textContent="Done";
-    $("lCopy").onclick=function(){var txt="Alpha Performance Program\nSign in: "+PATIENT_URL+"\nEmail: "+j.email+"\nPassword: "+j.password;navigator.clipboard.writeText(txt).then(function(){toast("Copied")},function(){toast("Copy failed, select the text instead")})};
+    $("lCopy").onclick=function(){var txt="AlphaPerformance Client App\nSign in: "+PATIENT_URL+"\nEmail: "+j.email+"\nPassword: "+j.password;navigator.clipboard.writeText(txt).then(function(){toast("Copied")},function(){toast("Copy failed, select the text instead")})};
     await loadAdmin();$("lCancel").onclick=function(){closeSheet();render()};
   }catch(e){$("lOut").innerHTML='<div class="err">'+esc(e.message)+'</div>';$("lGo").disabled=false}};
 }
