@@ -210,6 +210,7 @@ textarea{min-height:84px;resize:vertical}
 nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .tag,.dark .muted{color:#9AA2AE}
 .lh{font-size:14px;font-weight:700;margin:16px 0 0}.lp{font-size:14.5px;line-height:1.5;margin:4px 0 0}.ll{font-size:14.5px;line-height:1.5;margin:4px 0 0;padding-left:20px}.ll li{margin-top:4px}.ll a{color:#B42323}
+.labg{border-top:1px solid var(--line);padding:8px 0}.labg summary{font-weight:700;cursor:pointer;padding:6px 0}.labin{display:grid;grid-template-columns:1fr 84px 92px;gap:8px;align-items:center;margin:6px 0}.labin label{margin:0;text-transform:none;letter-spacing:0;font-size:14px;font-weight:500;color:inherit}.labin input,.labin select{margin:0;padding:8px;width:100%;min-width:0}
 </style>
 </head>
 <body>
@@ -249,10 +250,12 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   <div id="reqList" style="margin-top:12px"></div>
   <div class="sechead"><h2>Reminders</h2></div>
   <div class="note"><b>Reminders on iPhone.</b> Tap below to download a calendar file with every dose and an alert. Open it and add it to Apple Calendar. Alerts then come through even when the app is closed. If your doses or cycle change, delete the old entries and download it again. Medications on a cycle, or with a different dose by day, cover the next 6 months.</div>
-  <button class="btn quiet" onclick="exportICS()">Download dose reminders (.ics)</button>
+  <button class="btn quiet" onclick="exportICS()">Download dose and visit reminders (.ics)</button>
 </section>
 <!-- ===== BODY SCAN ===== -->
 <section class="view" id="v-body">
+  <div class="sechead"><h2>Lab work</h2><button class="act" onclick="labSheet()">+ Add results</button></div>
+  <div id="labDue"></div><div id="labList"></div><div id="labCharts"></div>
   <div class="sechead"><h2>Body composition</h2><button class="act" onclick="openSheet('scan')">+ Add scan</button></div>
   <div id="scanLatest"></div>
   <div id="scanHelp" class="note">
@@ -319,7 +322,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   <button class="on" data-v="today" onclick="go('today')"><span class="ic">◎</span>Today</button>
   <button data-v="cal" onclick="go('cal')"><span class="ic">▦</span>Calendar</button>
   <button data-v="meds" onclick="go('meds')"><span class="ic">✚</span>Meds</button>
-  <button data-v="body" onclick="go('body')"><span class="ic">◐</span>Body</button>
+  <button data-v="body" onclick="go('body')"><span class="ic">◐</span>Health</button>
   <button data-v="learn" onclick="go('learn')"><span class="ic">◈</span>Learn</button>
   <button data-v="more" onclick="go('more')"><span class="ic">≡</span>More</button>
 </nav>
@@ -346,7 +349,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 var sb=supabase.createClient("https://fmpgaggrxnuypvsqhfan.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtcGdhZ2dyeG51eXB2c3FoZmFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM2Mzk0NDEsImV4cCI6MjA5OTIxNTQ0MX0.7r6PW2BGOUWtNcZW87G6z_yE5VP3OhQuDQDccAcqK1k",{auth:{persistSession:true,autoRefreshToken:true,storageKey:"alphaprogram_auth"}});
 var ME=null,PT=null,DB=blank(),SHOWN_DAYS=370;
 var BOOK_URL="https://www.tebra.com/care/practice/alpha-performance-clinic-711114",VISIT_DAYS=30,ARRIVE_DAYS=7;   // a new bottle takes about a week to arrive
-function blank(){return {bottles:[],visits:{},supply:[],meds:[],logs:[],scans:[],reqs:[],refs:[]}}
+function blank(){return {labs:[],follow:null,bottles:[],visits:{},supply:[],meds:[],logs:[],scans:[],reqs:[],refs:[]}}
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
 function iso(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -468,19 +471,21 @@ function medNames(){var t=iso();return DB.meds.filter(function(m){return !m.paus
 function isTrt(n){return /\btrt\b|testosterone|\btest cyp/i.test(n)}
 function bottleOf(name){return DB.bottles.filter(function(b){return b.medication===name})[0]||null}
 function plus(ds,n){var d=parseISO(ds);d.setDate(d.getDate()+n);return iso(d)}
-/* testosterone patients come in every month */
+/* when the clinic wants them back: every month on testosterone unless the clinic set something else */
 function visitInfo(){
-  if(!medNames().some(isTrt))return null;
+  var f=DB.follow||{},trt=medNames().some(isTrt),every=f.visit_every==null?(trt?VISIT_DAYS:0):f.visit_every;if(!every&&!f.next_visit_on)return null;
   var t=iso(),b=DB.bottles.filter(function(x){return isTrt(x.medication)})[0],seen=[DB.visits.last,b&&b.given_on].filter(Boolean).sort().pop();
-  return {next:DB.visits.next&&DB.visits.next>=t?DB.visits.next:null,due:seen?plus(seen,VISIT_DAYS):null};
+  return {next:DB.visits.next&&DB.visits.next>=t?DB.visits.next:null,due:followDue(seen,every,f.next_visit_on,f.set_on,plus),monthly:trt&&every===30,note:f.note||''};
 }
 /* the bottle is finished when it runs out or must be discarded, whichever is first */
 function bottleEnd(name){var b=bottleOf(name);if(!b)return null;var dis=plus(b.given_on,b.discard_days),x=supplyInfo(name),out=x&&x.out,end=out&&out<dis?out:dis;return {b:b,discard:dis,out:out,end:end,why:out&&out<dis?'out':'discard',by:plus(end,-ARRIVE_DAYS),days:daysBetween(iso(),end)}}
-function bookBtn(cls){return '<a class="'+cls+'" style="text-decoration:none;text-align:center" href="'+BOOK_URL+'" target="_blank" rel="noopener noreferrer">Make an appointment</a>'}
+function bookBtn(cls){return '<a class="'+cls+'" style="text-decoration:none;text-align:center'+(cls==='pill'?';color:inherit':'')+'" href="'+BOOK_URL+'" target="_blank" rel="noopener noreferrer">Make an appointment</a>'}
 function alertCards(){
-  var t=iso(),h='',v=visitInfo();
+  var t=iso(),h='',v=visitInfo(),said=false;
+  function note(){var n=(DB.follow||{}).note;if(!n||said)return '';said=true;return '<div style="margin:0 0 12px;font-size:14px"><b>From the clinic:</b> '+esc(n)+'</div>'}
   var order=medNames().map(function(n){return [n,bottleEnd(n)]}).filter(function(x){return x[1]&&x[1].days>0&&x[1].days<=ARRIVE_DAYS+3});
-  if(v&&v.due&&!v.next&&(v.due<t||!order.some(function(x){return isTrt(x[0])}))&&daysBetween(t,v.due)<=7)h+='<div class="card" style="margin-top:12px;border-left:4px solid var(--red)"><div style="font-weight:700;color:#B42323">'+(v.due<t?'Monthly visit overdue':'Monthly visit due '+(v.due===t?'today':fmtDate(v.due)))+'</div><div class="muted" style="margin:6px 0 12px">You need a visit every month to stay on testosterone and renew your prescription. Already booked? You can ignore this.</div>'+bookBtn('pill take')+'</div>';
+  if(v&&v.due&&!v.next&&(v.due<t||!order.some(function(x){return isTrt(x[0])}))&&daysBetween(t,v.due)<=7)h+='<div class="card" style="margin-top:12px;border-left:4px solid var(--red)"><div style="font-weight:700;color:#B42323">'+(v.due<t?'Clinic visit overdue':'Clinic visit due '+(v.due===t?'today':fmtDate(v.due)))+'</div><div class="muted" style="margin:6px 0 12px">'+(v.monthly?'You need a visit every month to stay on testosterone and renew your prescription. ':'It is time for your next visit. ')+'Already booked? You can ignore this.</div>'+note()+bookBtn('pill take')+'</div>';
+  var ld=labsDue();if(ld&&daysBetween(t,ld)<=14)h+='<div class="card" style="margin-top:12px;border-left:4px solid '+(ld<t?'var(--red)':'var(--warn)')+'"><div style="font-weight:700;color:'+(ld<t?'#B42323':'#8A5B00')+'">'+(ld<t?'Labs overdue':'Labs due '+(ld===t?'today':fmtDate(ld)))+'</div><div class="muted" style="margin:6px 0 12px">'+(ld<t?'Your blood work was due '+fmtDate(ld)+'. ':'')+'Contact the clinic if you need a lab order. Already done? Add your results.</div>'+note()+'<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="pill take" onclick="labSheet()">Add results</button>'+bookBtn('pill')+'</div></div>';
   medNames().forEach(function(n){var e=bottleEnd(n);if(!e)return;var b=e.b,x=e.discard,k=daysBetween(t,x);
     if(e.days>0&&e.days<=ARRIVE_DAYS+3)h+='<div class="card" style="margin-top:12px;border-color:var(--red);border-left-width:4px"><div style="font-weight:700;color:#B42323">Time to get your script filled</div><div style="margin-top:6px"><b>'+esc(n)+'</b><div class="muted">Your bottle '+(e.why==='out'?'runs out ':'must be discarded after ')+fmtDate(e.end)+'. A new one takes about a week to arrive, so come in '+(e.by<=t?'as soon as you can.':'by '+fmtDate(e.by)+'.')+'</div></div><div style="margin-top:12px">'+bookBtn('pill take')+'</div></div>';
     else if(k<=3)h+='<div class="card" style="margin-top:12px;border-left:4px solid var(--warn)"><div style="font-weight:700;color:#8A5B00">'+(k<=0?'Stop using this bottle':'Bottle expires soon')+'</div><div style="margin-top:6px"><b>'+esc(n)+'</b><div class="muted">Discard the bottle from '+fmtDate(b.given_on)+(k<=0?' even if some is left. Call the clinic for a new one.':' after '+fmtDate(x)+', even if some is left.')+'</div></div></div>'});
@@ -621,6 +626,48 @@ function seriesFrom(arr,field){
   return arr.filter(function(x){return x[field]!==''&&x[field]!=null&&!isNaN(x[field])})
     .sort(function(a,b){return a.date<b.date?-1:1})
     .map(function(x){return{d:x.date,v:+x[field]}});
+}
+/* ---------- labs and follow-ups (shared with the other app: keep both copies the same) ---------- */
+var LABS=[["Hormones",[["totalT","Total testosterone","ng/dL"],["freeT","Free testosterone","pg/mL"],["e2","Estradiol","pg/mL"],["shbg","SHBG","nmol/L"],["lh","LH","mIU/mL"],["fsh","FSH","mIU/mL"],["prl","Prolactin","ng/mL"],["dheas","DHEA-S","ug/dL"],["igf1","IGF-1","ng/mL"]]],
+  ["Blood count and prostate",[["hct","Hematocrit","%"],["hgb","Hemoglobin","g/dL"],["psa","PSA","ng/mL"]]],
+  ["Metabolic",[["a1c","HbA1c","%"],["glu","Glucose","mg/dL"],["chol","Total cholesterol","mg/dL"],["ldl","LDL","mg/dL"],["hdl","HDL","mg/dL"],["trig","Triglycerides","mg/dL"]]],
+  ["Liver, kidney, thyroid, vitamins",[["alt","ALT","U/L"],["ast","AST","U/L"],["creat","Creatinine","mg/dL"],["egfr","eGFR","mL/min"],["tsh","TSH","mIU/L"],["ft3","Free T3","pg/mL"],["ft4","Free T4","ng/dL"],["vitd","Vitamin D","ng/mL"],["b12","Vitamin B12","pg/mL"],["ferritin","Ferritin","ng/mL"]]]];
+function labTests(){return LABS.reduce(function(a,g){return a.concat(g[1])},[])}
+function labDate(s){return parseISO(s).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}
+/* next due date: a date the clinic picked holds until they come in, then the repeat takes over */
+function followDue(last,every,on,setOn,add){
+  if(on&&!(last&&(!setOn||last>setOn)&&last>=add(on,-7)))return on;
+  return last&&every?add(last,every):null;
+}
+function labForm(){
+  return LABS.map(function(g,i){return '<details class="labg"'+(i===0?" open":"")+'><summary>'+g[0]+'</summary>'+g[1].map(function(t){return '<div class="labin"><label for="lb-'+t[0]+'">'+t[1]+' <span class="muted">'+t[2]+'</span></label><input id="lb-'+t[0]+'" inputmode="decimal" autocomplete="off"><select id="lf-'+t[0]+'" aria-label="'+t[1]+' flag on report"><option value="">No flag</option><option value="H">High</option><option value="L">Low</option></select></div>'}).join("")+'</details>'}).join("");
+}
+function labRead(){
+  var o={},bad=null;labTests().forEach(function(t){var v=$("lb-"+t[0]).value.trim();if(!v)return;if(!/^[<>]?\s?\d{1,6}(\.\d+)?$/.test(v)){bad=bad||t[1];return}o[t[0]]={v:v.replace(/\s/g,"")};if($("lf-"+t[0]).value)o[t[0]].f=$("lf-"+t[0]).value});
+  return {o:o,bad:bad};
+}
+function labNum(x){return x&&/^\d/.test(String(x.v))?+x.v:null}
+function labRows(p,prev){
+  var R=p.results||{};return labTests().filter(function(t){return R[t[0]]}).map(function(t){
+    var x=R[t[0]],a=labNum(x),b=prev&&labNum((prev.results||{})[t[0]]),ch=a!=null&&b!=null?Math.round((a-b)*100)/100:null;
+    return '<div class="lab"><span>'+t[1]+'</span><span style="text-align:right"><b>'+esc(x.v)+'</b> <span class="muted">'+t[2]+'</span>'+(x.f?' <span class="flag '+(x.f==="H"?"hi":"lo")+'">'+(x.f==="H"?"high":"low")+'</span>':"")+(ch?'<br><span class="muted" style="font-size:12px">'+(ch>0?"up ":"down ")+Math.abs(ch)+' since '+labDate(prev.drawn_on)+'</span>':"")+'</span></div>'}).join("")+(p.other?'<div style="margin-top:8px;white-space:pre-wrap;font-size:14px">'+esc(p.other)+'</div>':"");
+}
+function lastLab(){return [DB.visits.labs,DB.labs.length?DB.labs[0].drawn_on:null].filter(Boolean).sort().pop()||null}
+function labsDue(){var f=DB.follow||{};return followDue(lastLab(),f.labs_every,f.next_labs_on,f.set_on,plus)}
+function renderLabs(){
+  var due=labsDue(),last=lastLab(),t=iso();
+  $('labDue').innerHTML=(last?'<div class="muted" style="margin-bottom:8px">Last labs: '+labDate(last)+(due?' · <b'+(due<t?' style="color:#B42323"':'')+'>'+(due<t?'Next were due ':'Next due ')+labDate(due)+'</b>':'')+'</div>':due?'<div class="muted" style="margin-bottom:8px"><b>'+(due<t?'Labs were due ':'Labs due ')+labDate(due)+'</b></div>':'');
+  $('labList').innerHTML=DB.labs.map(function(p,i){return '<details class="card"'+(i===0?' open':'')+'><summary>'+labDate(p.drawn_on)+'<span class="tagp '+(p.source==='patient'&&!p.reviewed_at?'w':'g')+'">'+(p.source==='patient'?(p.reviewed_at?'Reviewed by clinic':'You entered'):p.source==='tebra'?'From Tebra':'From the clinic')+'</span></summary>'+(p.lab_name?'<div class="muted" style="margin-top:6px">'+esc(p.lab_name)+'</div>':'')+labRows(p,DB.labs[i+1])+(p.source==='patient'&&!p.reviewed_at?'<button class="muted" style="margin-top:10px" onclick="delLab(\''+p.id+'\')">Remove</button>':'')+'</details>'}).join('')||'<div class="empty">No lab results yet. Add yours, or the clinic will add them.</div>';
+  $('labCharts').innerHTML=[['totalT','Total testosterone (ng/dL)','#EF4040'],['hct','Hematocrit (%)','#15181D'],['a1c','HbA1c (%)','#15181D']].map(function(d){
+    var ser=DB.labs.map(function(p){return {d:p.drawn_on,v:labNum((p.results||{})[d[0]])}}).filter(function(x){return x.v!=null}).reverse();
+    return ser.length<2?'':'<div class="chartbox"><h4>'+d[1]+'</h4>'+line(ser,d[2])+'</div>'}).join('');
+}
+function delLab(id){ask('Remove these lab results?',async function(){var r=await sb.from('program_labs').delete().eq('id',id);if(r.error){toast('Not removed. Try again.');return}await load();render();toast('Removed')},'Remove')}
+function labSheet(){
+  sheet('Add lab results','<p class="muted" style="margin:4px 0 0">Copy the numbers from your lab report. Fill in only what you have. The clinic will see these.</p><label for="lb-d">Date blood was drawn</label><input id="lb-d" type="date" max="'+iso()+'" value="'+iso()+'"><label for="lb-n">Lab (optional)</label><input id="lb-n" maxlength="80" placeholder="Quest, Labcorp"><p class="muted" style="margin:12px 0 4px">Mark High or Low only if your report does.</p>'+labForm()+'<label for="lb-o">Anything else on the report</label><textarea id="lb-o" maxlength="2000" rows="3"></textarea><button class="btn" id="lb-go">Save results</button><p class="muted" style="margin-top:10px">Do not wait on this app for an urgent result. If your lab or doctor called about one, call the clinic or 911.</p>');
+  $('lb-go').onclick=async function(){var x=labRead(),d=$('lb-d').value,o=$('lb-o').value.trim();if(!d||d>iso()){toast('Check the date');return}if(x.bad){toast('Check the number for '+x.bad);return}if(!Object.keys(x.o).length&&!o){toast('Enter at least one result');return}
+    this.disabled=true;var r=await sb.from('program_labs').insert({patient_id:PT.id,drawn_on:d,lab_name:$('lb-n').value.trim()||null,results:x.o,other:o||null,source:'patient'});
+    if(r.error){this.disabled=false;toast('Not saved. Try again.');return}closeSheet();await load();render();toast('Results saved')};
 }
 function renderScans(){
   var S=sortedScans(), latest=S[0], prev=S[1];
@@ -834,7 +881,10 @@ function exportICS(){
       n++;L.push('BEGIN:VEVENT','UID:'+m.id+tm.replace(':','')+'@alphaperformance','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+icsStamp(at),'DURATION:PT10M','SUMMARY:'+icsEsc(m.name+(doseTxt(m)?', '+doseTxt(m):'')),'DESCRIPTION:'+icsEsc(m.notes||'Alpha Performance protocol'),'RRULE:'+rule,'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:'+icsEsc('Dose due: '+m.name),'END:VALARM','END:VEVENT');
     });
   });
-  if(!n){toast('No upcoming doses');return}
+  var v=visitInfo();[[v&&(v.next||v.due),v&&v.next?'Alpha Performance appointment':'Clinic visit due: Alpha Performance','visit'],[labsDue(),'Labs due: Alpha Performance','labs']].forEach(function(x){
+    if(!x[0]||x[0]<t)return;n++;L.push('BEGIN:VEVENT','UID:'+PT.id+x[2]+'@alphaperformance','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART;VALUE=DATE:'+x[0].replace(/-/g,''),'SUMMARY:'+icsEsc(x[1]),'DESCRIPTION:'+icsEsc('Book: '+BOOK_URL+' or call 631-675-0516'));
+    ['-P6DT15H','-PT15H'].forEach(function(a){L.push('BEGIN:VALARM','TRIGGER:'+a,'ACTION:DISPLAY','DESCRIPTION:'+icsEsc(x[1]),'END:VALARM')});L.push('END:VEVENT')});
+  if(!n){toast('Nothing coming up to remind you about');return}
   L.push('END:VCALENDAR');
   var u=URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/calendar'})),a=document.createElement('a');a.href=u;a.download='alpha-protocol.ics';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);
   toast('Open the file to add to Calendar');
@@ -845,7 +895,7 @@ function providerReport(){
   var a=adherence30();
   w.document.write('<html><head><meta charset="utf-8"><title>Visit summary</title><style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#15181D;margin:28px;font-size:13px}h1{font-size:20px;margin:0}h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;margin:22px 0 6px;color:#6B7280;border-bottom:2px solid #EF4040;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:5px 4px;text-align:left;font-size:12px}th{color:#6B7280}</style></head><body><h1>ALPHA <span style="color:#EF4040">PERFORMANCE</span></h1><p><b>'+esc(PT.name)+'</b> · Prepared '+new Date().toLocaleDateString()+'<br>30-day adherence: <b>'+(a===null?'no doses yet':a+'%')+'</b> · Current streak: '+streak()+' days</p><h2>Protocol</h2><table><tr><th>Medication</th><th>Dose</th><th>Schedule</th><th>Dates</th></tr>'
    +DB.meds.map(function(m){return '<tr><td>'+esc(m.name)+(m.paused?' (stopped)':'')+'</td><td>'+esc(doseTxt(m))+'</td><td>'+freqText(m)+' at '+m.times.map(fmtTime).join(', ')+(cycleLast(m.cycles)&&cycleLast(m.cycles).on?', '+cycleText(cycleLast(m.cycles)):'')+'</td><td>'+m.start+(m.end?' to '+m.end:' on')+'</td></tr>'}).join('')+'</table><h2>Body composition (ShapeScale)</h2><table><tr><th>Date</th><th>Readings</th></tr>'
-   +sortedScans().map(function(x){return '<tr><td>'+x.date+'</td><td>'+esc(SCAN.filter(function(m){return x[m.k]}).map(function(m){return m.n+' '+x[m.k]+(m.u?' '+m.u:'')}).join(' · '))+'</td></tr>'}).join('')+'</table><h2>Doses not taken (last 30 days)</h2><p>'+(esc(miss.join(' · '))||'None recorded.')+'</p><p style="margin-top:26px;color:#6B7280;font-size:11px">Patient-reported data. Alpha Performance · 631-675-0516</p></body></html>');
+   +sortedScans().map(function(x){return '<tr><td>'+x.date+'</td><td>'+esc(SCAN.filter(function(m){return x[m.k]}).map(function(m){return m.n+' '+x[m.k]+(m.u?' '+m.u:'')}).join(' · '))+'</td></tr>'}).join('')+'</table><h2>Lab results</h2><table><tr><th>Date</th><th>Results</th></tr>'+DB.labs.slice(0,6).map(function(p){return '<tr><td>'+p.drawn_on+(p.source==='patient'?'<br>(patient entered)':'')+'</td><td>'+esc(labTests().filter(function(t){return (p.results||{})[t[0]]}).map(function(t){var x=p.results[t[0]];return t[1]+' '+x.v+' '+t[2]+(x.f?' ('+(x.f==='H'?'high':'low')+')':'')}).concat(p.other||[]).join(' · '))+'</td></tr>'}).join('')+'</table><h2>Doses not taken (last 30 days)</h2><p>'+(esc(miss.join(' · '))||'None recorded.')+'</p><p style="margin-top:26px;color:#6B7280;font-size:11px">Patient-reported data. Alpha Performance · 631-675-0516</p></body></html>');
   w.document.close();setTimeout(function(){w.print()},400);
 }
 /* ---------- account ---------- */
@@ -879,17 +929,19 @@ async function load(){
       pageAll(function(){return sb.from('program_reference').select('*').eq('visible',true).order('sort').order('name')}),
       pageAll(function(){return sb.from('program_supply_left').select('*').eq('patient_id',id).order('medication')}),
       pageAll(function(){return sb.from('program_bottles').select('*').eq('patient_id',id).order('given_on',{ascending:false}).order('created_at',{ascending:false})}),
-      sb.rpc('program_my_visits').then(function(x){if(x.error)throw x.error;return x.data||{}})]);
+      sb.rpc('program_my_visits').then(function(x){if(x.error)throw x.error;return x.data||{}}),
+      pageAll(function(){return sb.from('program_labs').select('*').eq('patient_id',id).order('drawn_on',{ascending:false}).order('created_at',{ascending:false})}),
+      sb.from('program_followups').select('*').eq('patient_id',id).maybeSingle().then(function(x){if(x.error)throw x.error;return x.data})]);
   }catch(e){$('netBar').textContent='Could not reach the clinic. What you see may be out of date.';$('netBar').style.display='';$('syncState').innerHTML='<span class="syncdot err"></span>Offline';return false}
-  DB={meds:r[0].map(toMed),logs:r[1].map(toLog),scans:r[2].map(toScan),reqs:r[3],refs:r[4],supply:r[5],bottles:r[6],visits:r[7]};
+  DB={meds:r[0].map(toMed),logs:r[1].map(toLog),scans:r[2].map(toScan),reqs:r[3],refs:r[4],supply:r[5],bottles:r[6],visits:r[7],labs:r[8],follow:r[9]};
   $('netBar').style.display='none';$('syncState').innerHTML='<span class="syncdot ok"></span>Up to date';return true;
 }
 function render(){
   var h=new Date().getHours();
   $('greet').textContent=(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+(PT?', '+PT.name.split(' ')[0]:'');
   $('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
-  renderToday();renderMeds();renderScans();renderCal();renderLearn();
-  var v=visitInfo();$('bookLink').href=$('bookToday').href=BOOK_URL;$('visitLine').textContent=v&&v.next?'Next appointment: '+fmtDate(v.next):v&&v.due?(v.due<iso()?'Your monthly visit was due ':'Your next monthly visit is due ')+fmtDate(v.due):'';
+  renderToday();renderMeds();renderLabs();renderScans();renderCal();renderLearn();
+  var v=visitInfo();$('bookLink').href=$('bookToday').href=BOOK_URL;$('visitLine').textContent=v&&v.next?'Next appointment: '+fmtDate(v.next):v&&v.due?(v.due<iso()?'Your visit was due ':'Your next visit is due ')+fmtDate(v.due):'';
   $('acctName').textContent=PT?PT.name:'';$('acctLine').textContent=ME?ME.email:'';
 }
 function go(v){

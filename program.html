@@ -155,6 +155,8 @@ tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
 .cal .hd{font-size:11px;color:var(--muted);text-align:center;font-weight:600}
 .times{display:flex;flex-wrap:wrap;gap:6px}
 .times input{width:110px;border:1px solid var(--line);border-radius:8px;padding:7px 8px}
+.labg{border-top:1px solid var(--line);padding:8px 0}.labg summary{font-weight:700;cursor:pointer;padding:6px 0}.labin{display:grid;grid-template-columns:1fr 84px 92px;gap:8px;align-items:center;margin:6px 0}.labin label{margin:0;text-transform:none;letter-spacing:0;font-size:14px;font-weight:500;color:inherit}.labin input,.labin select{margin:0;padding:8px;width:100%;min-width:0}
+.labin input,.labin select{border:1px solid var(--line);border-radius:8px;background:#fff}.lab{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.lab:last-child{border:none}.flag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#FDE7E7;color:#B42323}.flag.lo{background:#FFF3DA;color:#8A5B00}
 </style>
 </head>
 <body>
@@ -339,7 +341,7 @@ function setTabs(list){$("tabs").innerHTML=list.map(function(t){return '<button 
 /* ====================================================================
    ADMIN
 ==================================================================== */
-var A={scans:[],reqs:[],refs:[],reqAll:false,clinic:{},dismissed:{},patients:[],byId:{},pmap:{},lmap:{},smap:{},bmap:{},opens:{},detail:null,seq:0,loaded:false,shown:200,filter:"all",q:"",openId:null};
+var A={labs:{},labRows:[],follow:{},scans:[],reqs:[],refs:[],reqAll:false,clinic:{},dismissed:{},patients:[],byId:{},pmap:{},lmap:{},smap:{},bmap:{},opens:{},detail:null,seq:0,loaded:false,shown:200,filter:"all",q:"",openId:null};
 async function pageAll(q){var out=[],n=0;for(;;){var r=await q().range(n,n+999);if(r.error)return r;out=out.concat(r.data||[]);if((r.data||[]).length<1000)return {data:out};n+=1000}}
 /* one key per medication, whatever it is called: "TRT" and "Testosterone", "Tirzepatide 5mg" and "Tirzepatide" */
 function medKey(n){
@@ -387,7 +389,7 @@ function trtRow(p,c){
   var t=todayISO(),ps=p?trtProtos(p.id):[],b=ps.map(function(x){return A.bmap[p.id+"|"+x.medication]}).filter(Boolean).sort(function(a,z){return a.given_on<z.given_on?1:-1})[0]||null;
   var r={p:p,c:c,ps:ps,b:b,calc:b?bottleCalc(ps.filter(function(x){return x.medication===b.medication}),b.given_on,b.size_ml,b.discard_days):null,flags:[]};
   r.paid=c&&c.trt_paid_date||null;r.next=c&&c.next_appt_date&&c.next_appt_date>=t?c.next_appt_date:null;
-  var seen=[c&&c.last_visit_date,b&&b.given_on].filter(Boolean).sort().pop()||null;r.seen=seen;r.visitDue=seen?addDays(seen,VISIT_DAYS):null;
+  var seen=[c&&c.last_visit_date,b&&b.given_on].filter(Boolean).sort().pop()||null;r.seen=seen;r.visitDue=p?followOf(p).visit:seen?addDays(seen,VISIT_DAYS):null;
   if(r.paid&&daysBetween(r.paid,t)>VISIT_DAYS)r.flags.push("Payment due");
   if(r.visitDue&&r.visitDue<t&&!r.next)r.flags.push("Visit overdue");
   if(r.calc&&r.calc.due>t&&daysBetween(t,r.calc.due)<=ARRIVE_DAYS+3)r.flags.push("Order next bottle");
@@ -426,6 +428,75 @@ function bottleSheet(pid,name){
     $("bE").innerHTML='<div class="ok"><b>'+k.doses+' doses, lasts '+lastsTxt(k.days)+'.</b> Discard after '+fmtDate(k.discard)+'. Order the next one by '+fmtDate(addDays(k.due,-ARRIVE_DAYS))+', since it takes about a week to arrive.</div>'+(isTrt(name)&&(k.days==null||k.days>30)&&!$("bC").checked?'<div class="err">At this dose the bottle is more than a 30-day supply. In New York the prescription must show Code F or name the condition. Check the prescription, then tick the box above.</div>':"")}
   ["bS","bD","bX"].forEach(function(i){$(i).oninput=echo});if($("bC"))$("bC").onchange=echo;echo();$("bNo").onclick=closeSheet;
   $("bGo").onclick=async function(){var v=vals();if(!v){toast("Check the size, date and days");return}var ph=$("bP").value.trim();if(!ph){toast("Enter the pharmacy");return}if($("bF").value>v.d){toast("The fill date is after the opened date");return}this.disabled=true;var r=await sb.rpc("program_log_bottle",{p_patient:pid,p_medication:name,p_given:v.d,p_size:v.s,p_discard:v.x,p_lot:$("bL").value,p_pharmacy:ph,p_filled:$("bF").value||null,p_code_f:!!($("bC")&&$("bC").checked)});if(r.error){this.disabled=false;toast(r.error.message);return}A.lastPharm=ph;closeSheet();await loadAdmin();render();toast("Bottle recorded")};
+}
+/* ---------- labs and follow-ups (shared with the other app: keep both copies the same) ---------- */
+var LABS=[["Hormones",[["totalT","Total testosterone","ng/dL"],["freeT","Free testosterone","pg/mL"],["e2","Estradiol","pg/mL"],["shbg","SHBG","nmol/L"],["lh","LH","mIU/mL"],["fsh","FSH","mIU/mL"],["prl","Prolactin","ng/mL"],["dheas","DHEA-S","ug/dL"],["igf1","IGF-1","ng/mL"]]],
+  ["Blood count and prostate",[["hct","Hematocrit","%"],["hgb","Hemoglobin","g/dL"],["psa","PSA","ng/mL"]]],
+  ["Metabolic",[["a1c","HbA1c","%"],["glu","Glucose","mg/dL"],["chol","Total cholesterol","mg/dL"],["ldl","LDL","mg/dL"],["hdl","HDL","mg/dL"],["trig","Triglycerides","mg/dL"]]],
+  ["Liver, kidney, thyroid, vitamins",[["alt","ALT","U/L"],["ast","AST","U/L"],["creat","Creatinine","mg/dL"],["egfr","eGFR","mL/min"],["tsh","TSH","mIU/L"],["ft3","Free T3","pg/mL"],["ft4","Free T4","ng/dL"],["vitd","Vitamin D","ng/mL"],["b12","Vitamin B12","pg/mL"],["ferritin","Ferritin","ng/mL"]]]];
+function labTests(){return LABS.reduce(function(a,g){return a.concat(g[1])},[])}
+function labDate(s){return parseISO(s).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}
+/* next due date: a date the clinic picked holds until they come in, then the repeat takes over */
+function followDue(last,every,on,setOn,add){
+  if(on&&!(last&&(!setOn||last>setOn)&&last>=add(on,-7)))return on;
+  return last&&every?add(last,every):null;
+}
+function labForm(){
+  return LABS.map(function(g,i){return '<details class="labg"'+(i===0?" open":"")+'><summary>'+g[0]+'</summary>'+g[1].map(function(t){return '<div class="labin"><label for="lb-'+t[0]+'">'+t[1]+' <span class="muted">'+t[2]+'</span></label><input id="lb-'+t[0]+'" inputmode="decimal" autocomplete="off"><select id="lf-'+t[0]+'" aria-label="'+t[1]+' flag on report"><option value="">No flag</option><option value="H">High</option><option value="L">Low</option></select></div>'}).join("")+'</details>'}).join("");
+}
+function labRead(){
+  var o={},bad=null;labTests().forEach(function(t){var v=$("lb-"+t[0]).value.trim();if(!v)return;if(!/^[<>]?\s?\d{1,6}(\.\d+)?$/.test(v)){bad=bad||t[1];return}o[t[0]]={v:v.replace(/\s/g,"")};if($("lf-"+t[0]).value)o[t[0]].f=$("lf-"+t[0]).value});
+  return {o:o,bad:bad};
+}
+function labNum(x){return x&&/^\d/.test(String(x.v))?+x.v:null}
+function labRows(p,prev){
+  var R=p.results||{};return labTests().filter(function(t){return R[t[0]]}).map(function(t){
+    var x=R[t[0]],a=labNum(x),b=prev&&labNum((prev.results||{})[t[0]]),ch=a!=null&&b!=null?Math.round((a-b)*100)/100:null;
+    return '<div class="lab"><span>'+t[1]+'</span><span style="text-align:right"><b>'+esc(x.v)+'</b> <span class="muted">'+t[2]+'</span>'+(x.f?' <span class="flag '+(x.f==="H"?"hi":"lo")+'">'+(x.f==="H"?"high":"low")+'</span>':"")+(ch?'<br><span class="muted" style="font-size:12px">'+(ch>0?"up ":"down ")+Math.abs(ch)+' since '+labDate(prev.drawn_on)+'</span>':"")+'</span></div>'}).join("")+(p.other?'<div style="margin-top:8px;white-space:pre-wrap;font-size:14px">'+esc(p.other)+'</div>':"");
+}
+function lastLab(p,c){return [c&&c.last_labs_date,p&&(A.labs[p.id]||{}).last].filter(Boolean).sort().pop()||null}
+/* when each patient should come in next, and when labs are due */
+function followOf(p){
+  var c=clinicOf(p),f=A.follow[p.id]||{},t=todayISO(),trt=trtProtos(p.id),b=trt.map(function(x){return A.bmap[p.id+"|"+x.medication]}).filter(Boolean).map(function(x){return x.given_on}).sort().pop();
+  var every=f.visit_every==null?(trt.length||(c&&c.trt_paid_date&&c.trt_paid_date>=addDays(t,-180))?VISIT_DAYS:0):f.visit_every,seen=[c&&c.last_visit_date,b].filter(Boolean).sort().pop()||null,next=c&&c.next_appt_date&&c.next_appt_date>=t?c.next_appt_date:null;
+  var v=followDue(seen,every,f.next_visit_on,f.set_on,addDays),l=followDue(lastLab(p,c),f.labs_every,f.next_labs_on,f.set_on,addDays);
+  return {f:f,every:every,seen:seen,next:next,visit:v,labs:l,lastLab:lastLab(p,c),soonV:!!v&&!next&&daysBetween(t,v)<=7,soonL:!!l&&daysBetween(t,l)<=14,review:(A.labs[p.id]||{}).n||0};
+}
+function followPills(x){var t=todayISO(),o=[];if(x.soonV)o.push([x.visit<t,"Visit "+(x.visit<t?"overdue":"due "+fmtDate(x.visit))]);if(x.soonL)o.push([x.labs<t,"Labs "+(x.labs<t?"overdue":"due "+fmtDate(x.labs))]);if(x.review)o.push([false,"New labs to review"]);
+  return o.map(function(y){return '<div style="margin-top:4px"><span class="pill '+(y[0]?"red":"amber")+'">'+y[1]+'</span></div>'}).join("")}
+var EVERY=[[0,"No repeat"],[7,"Every week"],[14,"Every 2 weeks"],[30,"Every month"],[42,"Every 6 weeks"],[60,"Every 2 months"],[90,"Every 3 months"],[180,"Every 6 months"],[365,"Every year"]];
+function everyTxt(n){var x=EVERY.filter(function(e){return e[0]===n})[0];return x?x[1]:"Every "+n+" days"}
+function followCard(p){
+  var x=followOf(p),t=todayISO();function d(v,soon){return v?'<b'+(v<t?' style="color:#B42323"':"")+'>'+labDate(v)+'</b>'+(v<t?' <span class="pill red">Overdue</span>':soon?' <span class="pill amber">Soon</span>':""):'<span class="muted">Not set</span>'}
+  return '<div class="card"><div class="row"><h2 class="grow" style="margin:0">Come in next</h2><button class="btn ghost sm" id="fuEdit">Set dates</button></div><div class="row" style="margin-top:10px;gap:28px;align-items:flex-start"><div><div class="faint small">Next visit</div>'+(x.next?'<span class="pill good">Booked '+labDate(x.next)+'</span>':d(x.visit,x.soonV))+'<div class="small muted">'+everyTxt(x.every)+'</div></div><div><div class="faint small">Next labs</div>'+d(x.labs,x.soonL)+'<div class="small muted">'+everyTxt(x.f.labs_every||0)+'</div></div><div><div class="faint small">Last labs</div>'+(x.lastLab?labDate(x.lastLab):dash())+'</div></div>'+(x.f.note?'<div class="small" style="margin-top:8px">Message to patient: '+esc(x.f.note)+'</div>':"")+'</div>';
+}
+function followSheet(p){
+  var x=followOf(p),f=x.f;function sel(id,v){if(!EVERY.some(function(e){return e[0]===v}))v=0;return '<select id="'+id+'">'+EVERY.map(function(e){return '<option value="'+e[0]+'"'+(e[0]===v?" selected":"")+'>'+e[1]+'</option>'}).join("")+'</select>'}
+  openSheet('<h2>Come in next: '+esc(p.name)+'</h2><p class="muted small">The patient sees a reminder a week before a visit and two weeks before labs. After they come in, the repeat sets the next date.</p><div class="grid2"><div class="field"><label for="fV">Next visit</label><input id="fV" type="date" value="'+(x.visit||"")+'"></div><div class="field"><label for="fVe">Then repeat</label>'+sel("fVe",x.every)+'</div><div class="field"><label for="fL">Next labs</label><input id="fL" type="date" value="'+(x.labs||"")+'"></div><div class="field"><label for="fLe">Then repeat</label>'+sel("fLe",f.labs_every||0)+'</div></div><div class="field"><label for="fN">Message to patient (optional)</label><input id="fN" maxlength="300" value="'+esc(f.note||"")+'" placeholder="e.g. Fast for 12 hours before labs"></div><div class="row"><button class="btn" id="fGo">Save</button><button class="btn ghost" id="fNo">Cancel</button></div>');
+  $("fNo").onclick=closeSheet;
+  $("fGo").onclick=async function(){this.disabled=true;var r=await sb.from("program_followups").upsert({patient_id:p.id,visit_every:+$("fVe").value,labs_every:+$("fLe").value,next_visit_on:$("fV").value||null,next_labs_on:$("fL").value||null,set_on:todayISO(),note:$("fN").value.trim()||null},{onConflict:"patient_id"});if(r.error){this.disabled=false;toast(r.error.message);return}closeSheet();await loadAdmin();render();toast("Dates saved")};
+}
+function labsCard(p){
+  var L=A.labRows.filter(function(x){return x.patient_id===p.id});
+  return '<div class="card"><div class="row"><h2 class="grow" style="margin:0">Labs</h2><button class="btn sm" id="labAdd">+ Add labs</button></div>'+(L.length?L.map(function(x,i){var nw=x.source==="patient"&&!x.reviewed_at;return '<details class="labg"'+(i===0||nw?" open":"")+'><summary>'+labDate(x.drawn_on)+' <span class="pill '+(nw?"amber":"slate")+'">'+(x.source==="patient"?(nw?"Patient entered, not reviewed":"Patient entered, reviewed"):x.source==="tebra"?"Tebra":"Clinic")+'</span></summary>'+(x.lab_name?'<div class="small muted">'+esc(x.lab_name)+'</div>':"")+labRows(x,L[i+1])+'<div class="row" style="margin-top:8px">'+(nw?'<button class="btn good sm" data-labok="'+x.id+'">Mark reviewed</button>':"")+'<button class="btn ghost sm" data-labedit="'+x.id+'">Edit</button><button class="btn danger sm right" data-labdel="'+x.id+'">Delete</button></div></details>'}).join(""):'<div class="muted small" style="margin-top:8px">No results yet.</div>')+'</div>';
+}
+function labSheet(p,x){
+  openSheet('<h2>'+(x?"Edit":"Add")+' labs: '+esc(p.name)+'</h2><p class="muted small">Fill in only what is on the report. Mark High or Low if the report does. The patient can see everything here, including notes.</p><div class="grid2"><div class="field"><label for="lbD">Date drawn</label><input id="lbD" type="date" max="'+todayISO()+'" value="'+(x?x.drawn_on:todayISO())+'"></div><div class="field"><label for="lbN">Lab</label><input id="lbN" maxlength="80" value="'+esc(x&&x.lab_name||"")+'" placeholder="Quest, Labcorp"></div></div>'+labForm()+'<div class="field"><label for="lbO">Other results or notes</label><textarea id="lbO" maxlength="2000">'+esc(x&&x.other||"")+'</textarea></div><div class="row"><button class="btn" id="lbGo">Save</button><button class="btn ghost" id="lbNo">Cancel</button></div>');
+  if(x)Object.keys(x.results||{}).forEach(function(k){if($("lb-"+k)){$("lb-"+k).value=x.results[k].v;$("lf-"+k).value=x.results[k].f||"";$("lb-"+k).closest("details").open=true}});
+  $("lbNo").onclick=closeSheet;
+  $("lbGo").onclick=async function(){var r=labRead(),d=$("lbD").value,o=$("lbO").value.trim();if(!d||d>todayISO()){toast("Check the date");return}if(r.bad){toast("Check the number for "+r.bad);return}if(!Object.keys(r.o).length&&!o){toast("Enter at least one result");return}
+    if(x)Object.keys(x.results||{}).forEach(function(k){if(!$("lb-"+k))r.o[k]=x.results[k]});   // keep results this form has no box for
+    this.disabled=true;var v={drawn_on:d,lab_name:$("lbN").value.trim()||null,results:r.o,other:o||null},q=x?await sb.from("program_labs").update(v).eq("id",x.id):await sb.from("program_labs").insert(Object.assign({patient_id:p.id,source:"clinic"},v));
+    if(q.error){this.disabled=false;toast(q.error.message);return}closeSheet();await loadAdmin();render();toast("Labs saved")};
+}
+function wireLabs(p){
+  $("fuEdit").onclick=function(){followSheet(p)};$("labAdd").onclick=function(){labSheet(p,null)};
+  function each(a,fn){[].forEach.call($("main").querySelectorAll("["+a+"]"),function(b){b.onclick=function(){fn(b.getAttribute(a),b)}})}
+  function row(id){return A.labRows.filter(function(x){return x.id===id})[0]}
+  async function fin(r,m){if(r.error){toast(r.error.message);return}await loadAdmin();render();toast(m)}
+  each("data-labok",async function(id,b){b.disabled=true;fin(await sb.from("program_labs").update({reviewed_at:new Date().toISOString(),reviewed_by:me.id}).eq("id",id),"Marked reviewed")});
+  each("data-labedit",function(id){labSheet(p,row(id))});
+  each("data-labdel",async function(id){if(await confirmDlg("Delete the labs from "+labDate(row(id).drawn_on)+"? This cannot be undone.","Delete"))fin(await sb.from("program_labs").delete().eq("id",id),"Deleted")});
 }
 /* ---------- supply and cycles ---------- */
 function useOf(p,u){return u==="doses"?1:u==="mL"?+p.volume_ml||0:u===p.dose_unit?+p.dose_amount||0:0}
@@ -512,6 +583,7 @@ async function loadAdmin(){
   A.bmap={};(d.bottles||[]).forEach(function(b){A.bmap[b.patient_id+"|"+b.medication]=b});
   A.opens=d.opens;A.reqs=d.requests;if(!r[1].error)A.refs=r[1].data;
   A.clinic={};d.clinic.forEach(function(c){A.clinic[c.client_id]=c});
+  A.labs={};(d.labs||[]).forEach(function(x){A.labs[x[0]]={last:x[1],n:x[2]}});A.follow={};(d.follow||[]).forEach(function(x){A.follow[x.patient_id]=x});A.labRows=[];
   A.dismissed={};d.dismissed.forEach(function(x){A.dismissed[x[0]+"|"+x[1]]=1});
   if(A.openId)await loadDetail(A.openId);
 }
@@ -520,10 +592,11 @@ async function loadDetail(id){
     sb.from("program_protocols").select("*").eq("patient_id",id).order("sort").order("start_date").order("id"),
     pageAll(function(){return sb.from("program_dose_logs").select("*").eq("patient_id",id).gte("scheduled_date",addDays(t,-MISSED_WINDOW-1)).order("id")}),
     sb.from("program_scans").select("*").eq("patient_id",id).order("scan_date",{ascending:false}).order("id").limit(6),
-    sb.from("program_patient_notes").select("notes").eq("patient_id",id).maybeSingle()]);
+    sb.from("program_patient_notes").select("notes").eq("patient_id",id).maybeSingle(),
+    sb.from("program_labs").select("*").eq("patient_id",id).order("drawn_on",{ascending:false}).order("created_at",{ascending:false}).limit(40)]);
   if(my!==A.seq)return;
   var err=r.map(function(x){return x.error}).filter(Boolean)[0];if(err){console.error(err);A.detail=null;return}
-  A.pmap[id]=r[0].data;A.lmap[id]=r[1].data;A.scans=r[2].data;if(A.byId[id])A.byId[id].notes=(r[3].data&&r[3].data.notes)||"";A.detail=id;
+  A.pmap[id]=r[0].data;A.lmap[id]=r[1].data;A.scans=r[2].data;A.labRows=r[4].data;if(A.byId[id])A.byId[id].notes=(r[3].data&&r[3].data.notes)||"";A.detail=id;
 }
 function pProtos(pid){return A.pmap[pid]||[]}
 function pLogs(pid){return A.lmap[pid]||[]}
@@ -556,16 +629,18 @@ function renderBoard(stats){
   var nQuiet=stats.filter(function(s){return !s.u.last||Date.now()-new Date(s.u.last)>7*864e5}).length;
   var nNoLogin=stats.filter(function(s){return !s.p.user_id}).length;
   var nNoProto=stats.filter(function(s){return !pProtos(s.p.id).some(function(x){return x.active})}).length;
-  stats.forEach(function(s){s.low=lowMeds(s.p.id);s.cyc=pProtos(s.p.id).filter(cycNew)});
+  stats.forEach(function(s){s.low=lowMeds(s.p.id);s.cyc=pProtos(s.p.id).filter(cycNew);s.fu=followOf(s.p)});
+  var nCome=stats.filter(function(s){return s.fu.soonV||s.fu.soonL}).length,nLab=stats.filter(function(s){return s.fu.review}).length;
   var nLow=stats.filter(function(s){return s.low.length}).length,nCyc=stats.filter(function(s){return s.cyc.length}).length;
   var must=mustSetList(),nMust=must.reduce(function(a,x){return a+x.meds.length},0);
   var f=A.filter;
   var rows=stats.filter(function(s){
     if(f==="overdue")return s.st.overdue.length;if(f==="today")return s.st.today.length;
-    if(f==="low")return s.low.length;if(f==="cyc")return s.cyc.length;if(f==="quiet")return !s.u.last||Date.now()-new Date(s.u.last)>7*864e5;if(f==="nologin")return !s.p.user_id;if(f==="noproto")return !pProtos(s.p.id).some(function(x){return x.active});return true});
-  rows.sort(function(a,b){var ua=urgency(a.st),ub=urgency(b.st);if(ua!==ub)return ua-ub;var ta=a.st.next?a.st.next.at:Infinity,tb=b.st.next?b.st.next.at:Infinity;return ta-tb});
+    if(f==="low")return s.low.length;if(f==="cyc")return s.cyc.length;if(f==="come")return s.fu.soonV||s.fu.soonL;if(f==="labs")return s.fu.review;if(f==="quiet")return !s.u.last||Date.now()-new Date(s.u.last)>7*864e5;if(f==="nologin")return !s.p.user_id;if(f==="noproto")return !pProtos(s.p.id).some(function(x){return x.active});return true});
+  if(f==="come")rows.sort(function(a,b){function k(s){return [s.fu.soonV&&s.fu.visit,s.fu.soonL&&s.fu.labs].filter(Boolean).sort()[0]}return k(a)<k(b)?-1:1});
+  else rows.sort(function(a,b){var ua=urgency(a.st),ub=urgency(b.st);if(ua!==ub)return ua-ub;var ta=a.st.next?a.st.next.at:Infinity,tb=b.st.next?b.st.next.at:Infinity;return ta-tb});
   function stat(id,cls,v,l){return '<div class="stat '+cls+' '+(f===id?"on":"")+'" data-f="'+id+'"><div class="v">'+v+'</div><div class="l">'+l+'</div></div>'}
-  var h='<div class="stats">'+stat("all","",stats.length,"Active patients")+stat("must","red",nMust,"Must set medication")+stat("overdue","red",nOver,"Overdue")+stat("today","amber",nToday,"Due today")+stat("low","amber",nLow,"Running low")+stat("cyc","amber",nCyc,"Cycle changed by patient")+stat("quiet","",nQuiet,"Not opened app in 7 days")+stat("nologin","",nNoLogin,"No login yet")+stat("noproto","",nNoProto,"No active protocol")+'</div>';
+  var h='<div class="stats">'+stat("all","",stats.length,"Active patients")+stat("must","red",nMust,"Must set medication")+stat("overdue","red",nOver,"Overdue")+stat("today","amber",nToday,"Due today")+stat("come","amber",nCome,"Due to come in")+stat("labs","amber",nLab,"New labs to review")+stat("low","amber",nLow,"Running low")+stat("cyc","amber",nCyc,"Cycle changed by patient")+stat("quiet","",nQuiet,"Not opened app in 7 days")+stat("nologin","",nNoLogin,"No login yet")+stat("noproto","",nNoProto,"No active protocol")+'</div>';
   if(must.length&&(f==="all"||f==="must")){var flat=[];must.forEach(function(x){x.meds.forEach(function(m){flat.push([x.c,m])})});var show=f==="must"?flat:flat.slice(0,5);
     h+='<div class="card"><h2>Must set medication</h2><p class="muted small" style="margin-top:0">Bought in the last 90 days with no current schedule.</p><div class="list">'+show.map(function(x){return mustSetRow(x[0],x[1])}).join("")+'</div>'+(flat.length>show.length?'<button class="btn ghost sm" id="mustAll" style="margin-top:10px">Show all '+flat.length+'</button>':"")+'</div>'}
   var sy=Object.keys(A.clinic).map(function(k){return A.clinic[k].synced_at}).sort().pop();
@@ -583,7 +658,7 @@ function renderBoard(stats){
       var adh=st.adherence7==null?'<span class="muted">-</span>':'<span class="pill '+(st.adherence7>=80?"good":st.adherence7>=50?"amber":"red")+'">'+st.adherence7+'%</span>';
       var last=s.u.last?fmtAgo(s.u.last)+(s.u.opens7?' <span class="faint small">('+s.u.opens7+' opens / 7d)</span>':""):'<span class="pill slate">Never</span>';
       var login=s.p.user_id?'<span class="pill good">Active</span>':'<span class="pill slate">None</span>';
-      h+='<tr class="click" data-id="'+s.p.id+'"><td><b>'+esc(s.p.name)+'</b><div class="small muted">'+esc(s.p.phone||"")+'</div></td><td>'+pill+(s.low.length?'<div style="margin-top:4px"><span class="pill amber">Low: '+esc(s.low.join(", "))+'</span></div>':"")+(s.cyc.length?'<div style="margin-top:4px"><span class="pill amber">Cycle changed</span></div>':"")+'</td><td>'+nextTxt+'</td><td>'+visitTxt(clinicOf(s.p))+'</td><td>'+payTxt(clinicOf(s.p))+'</td><td>'+medTxt(clinicOf(s.p))+'</td><td>'+adh+'</td><td>'+last+'</td><td>'+login+'</td></tr>';
+      h+='<tr class="click" data-id="'+s.p.id+'"><td><b>'+esc(s.p.name)+'</b><div class="small muted">'+esc(s.p.phone||"")+'</div></td><td>'+pill+(s.low.length?'<div style="margin-top:4px"><span class="pill amber">Low: '+esc(s.low.join(", "))+'</span></div>':"")+(s.cyc.length?'<div style="margin-top:4px"><span class="pill amber">Cycle changed</span></div>':"")+followPills(s.fu)+'</td><td>'+nextTxt+'</td><td>'+visitTxt(clinicOf(s.p))+'</td><td>'+payTxt(clinicOf(s.p))+'</td><td>'+medTxt(clinicOf(s.p))+'</td><td>'+adh+'</td><td>'+last+'</td><td>'+login+'</td></tr>';
     });
     h+='</table></div>'+(rows.length>A.shown?'<button class="btn ghost sm" id="moreRows" style="margin-top:10px">Show all '+rows.length+' (most urgent are first)</button>':"");
   }
@@ -629,6 +704,7 @@ function renderPatientDetail(id){
   if(p.user_id)h+='<div class="row"><span class="pill good">Active</span><span class="small muted">'+esc(p.email||"")+'</span><span class="right"></span><button class="btn ghost sm" id="resetPw">Reset password</button><button class="btn danger sm" id="rmLogin">Remove login</button></div>';
   else h+='<div class="row"><span class="small muted">No login yet. The patient signs in with their email and a password you hand them.</span><button class="btn sm right" id="mkLogin">Create login</button></div>';
   h+='</div>';
+  h+=followCard(p);
   /* due now */
   var due=st.overdue.concat(st.today);
   h+='<div class="card"><h2>Due now</h2>';
@@ -646,6 +722,7 @@ function renderPatientDetail(id){
   h+='</div>';
   var sc=A.scans.filter(function(x){return x.patient_id===id}).slice(0,6);
   if(sc.length)h+='<div class="card"><h2>Body scans</h2><div class="tablewrap"><table><tr><th>Date</th><th>Weight</th><th>Fat mass</th><th>Lean mass</th><th>Body fat</th></tr>'+sc.map(function(x){function v(k,u){return x.data[k]?esc(x.data[k])+u:"-"}return '<tr><td>'+fmtDate(x.scan_date)+'</td><td>'+v("weight"," lbs")+'</td><td>'+v("fat"," lbs")+'</td><td>'+v("lean"," lbs")+'</td><td>'+v("bf","%")+'</td></tr>'}).join("")+'</table></div></div>';
+  h+=labsCard(p);
   /* history */
   var recent=st.slots.filter(function(s){return s.at<=new Date()}).slice(-20).reverse();
   h+='<div class="card"><h2>Recent doses</h2>';
@@ -656,7 +733,7 @@ function renderPatientDetail(id){
   var myReq=A.reqs.filter(function(r){return r.patient_id===id&&REQ_OPEN.indexOf(r.status)>=0});
   if(myReq.length)h='<div class="card"><h2>Open requests</h2><div class="list">'+myReq.map(reqRow).join("")+'</div></div>'+h;
   $("main").innerHTML=h;
-  wireMustSet();wireReqs();wireExtras(id);
+  wireMustSet();wireReqs();wireExtras(id);wireLabs(p);
   $("back").onclick=function(){A.openId=null;render()};
   $("editP").onclick=function(){editPatient(p)};
   if($("mkLogin"))$("mkLogin").onclick=function(){loginSheet(p,"create_login")};

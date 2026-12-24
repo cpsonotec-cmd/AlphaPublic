@@ -42,7 +42,8 @@
       out[p.id]={client_id:p.id, name:p.name, phone:p.phone||null, email:p.email||null,
         last_visit_date:vs.length?vs[0].date:null, last_visit_type:vs.length?(vs[0].type||null):null,
         last_payment_date:pd, last_payment_amount:pd?Math.round(pay[pd]*100)/100:null, meds:list,
-        trt_paid_date:trt, trt_paid_amount:trt?Math.round(pay[trt]*100)/100:null, next_appt_date:next};
+        trt_paid_date:trt, trt_paid_amount:trt?Math.round(pay[trt]*100)/100:null, next_appt_date:next,
+        last_labs_date:(vs.filter(function(v){ return v.type==="Blood work"; })[0]||{}).date||null};
     });
     return out;
   }
@@ -52,7 +53,7 @@
     var s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js";
     s.onload=function(){ res(window.supabase); }; s.onerror=function(){ rej(new Error("Could not load the sync library")); }; document.head.appendChild(s); }); }
   async function all(q){ var out=[], n=0; for(;;){ var r=await q().range(n,n+999); if(r.error) throw r.error; out=out.concat(r.data||[]); if((r.data||[]).length<1000) return out; n+=1000; } }
-  function sig(r){ return JSON.stringify([r.name,r.phone||null,r.email||null,r.last_visit_date,r.last_visit_type||null,r.last_payment_date,r.last_payment_amount==null?null:+r.last_payment_amount,(r.meds||[]).map(function(m){ return [m.name,m.date,+m.qty]; }),r.trt_paid_date||null,r.trt_paid_amount==null?null:+r.trt_paid_amount,r.next_appt_date||null]); }
+  function sig(r){ return JSON.stringify([r.name,r.phone||null,r.email||null,r.last_visit_date,r.last_visit_type||null,r.last_payment_date,r.last_payment_amount==null?null:+r.last_payment_amount,(r.meds||[]).map(function(m){ return [m.name,m.date,+m.qty]; }),r.trt_paid_date||null,r.trt_paid_amount==null?null:+r.trt_paid_amount,r.next_appt_date||null,r.last_labs_date||null]); }
 
   async function run(){
     if(busy || !(window.__curEmail && window.__curEmail())) return;
