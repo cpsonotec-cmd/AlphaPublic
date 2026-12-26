@@ -469,11 +469,11 @@ function labRows(p,prev){
     var x=R[t[0]],a=labNum(x),b=prev&&labNum((prev.results||{})[t[0]]),ch=a!=null&&b!=null?Math.round((a-b)*100)/100:null;
     return '<div class="lab"><span>'+t[1]+'</span><span style="text-align:right"><b>'+esc(x.v)+'</b> <span class="muted">'+t[2]+'</span>'+(x.f?' <span class="flag '+(x.f==="H"?"hi":"lo")+'">'+(x.f==="H"?"high":"low")+'</span>':"")+(ch?'<br><span class="muted" style="font-size:12px">'+(ch>0?"up ":"down ")+Math.abs(ch)+' since '+labDate(prev.drawn_on)+'</span>':"")+'</span></div>'}).join("")+(p.other?'<div style="margin-top:8px;white-space:pre-wrap;font-size:14px">'+esc(p.other)+'</div>':"");
 }
-/* app access: automatic (a visit in the last 2 months), always on, or inactive. The database decides; this only shows it. */
+/* app access: automatic (a visit in the last 90 days), always on, or inactive. The database decides; this only shows it. */
 function isPaused(p){var a=A.acc[p.id];return !!(p.active&&a&&a.ok===false)}
 function accessRow(p){
   var a=A.acc[p.id]||{},t=todayISO(),last=a.last?(a.from_visit?"Last visit ":"No visit on file. Added ")+labDate(a.last):"";
-  var pill=!p.active?'<span class="pill slate">Inactive</span>':a.ok===false?'<span class="pill red">Paused, no visit in 2 months</span>':a.why==="always"?'<span class="pill good">Always on</span>':'<span class="pill good">On</span>';
+  var pill=!p.active?'<span class="pill slate">Inactive</span>':a.ok===false?'<span class="pill red">Paused, no visit in 90 days</span>':a.why==="always"?'<span class="pill good">Always on</span>':'<span class="pill good">On</span>';
   return '<h3>App access</h3><div class="row">'+pill+'<span class="small muted">'+(p.active&&a.ok&&a.until?last+". Pauses after "+labDate(a.until)+" without a visit.":last)+'</span><span class="right"></span>'+(p.active?'<button class="btn ghost sm" id="acSeen">Seen today</button><button class="btn ghost sm" id="acOff">Mark inactive</button>':'<button class="btn sm" id="acOn">Reactivate</button>')+'</div>';
 }
 function wireAccess(p){
@@ -671,7 +671,7 @@ function renderBoard(stats){
   if(f==="come")rows.sort(function(a,b){function k(s){return [s.fu.soonV&&s.fu.visit,s.fu.soonL&&s.fu.labs].filter(Boolean).sort()[0]}return k(a)<k(b)?-1:1});
   else rows.sort(function(a,b){var ua=urgency(a.st),ub=urgency(b.st);if(ua!==ub)return ua-ub;var ta=a.st.next?a.st.next.at:Infinity,tb=b.st.next?b.st.next.at:Infinity;return ta-tb});
   function stat(id,cls,v,l){return '<div class="stat '+cls+' '+(f===id?"on":"")+'" data-f="'+id+'"><div class="v">'+v+'</div><div class="l">'+l+'</div></div>'}
-  var h='<div class="stats">'+stat("all","",stats.length,"Active patients")+stat("must","red",nMust,"Must set medication")+stat("overdue","red",nOver,"Overdue")+stat("today","amber",nToday,"Due today")+stat("come","amber",nCome,"Due to come in")+stat("paused","amber",nPause,"App paused, no visit in 2 months")+stat("labs","amber",nLab,"New labs to review")+stat("low","amber",nLow,"Running low")+stat("added","amber",nAdd,"Added by patient")+stat("cyc","amber",nCyc,"Cycle changed by patient")+stat("quiet","",nQuiet,"Not opened app in 7 days")+stat("nologin","",nNoLogin,"No login yet")+stat("noproto","",nNoProto,"No active protocol")+'</div>';
+  var h='<div class="stats">'+stat("all","",stats.length,"Active patients")+stat("must","red",nMust,"Must set medication")+stat("overdue","red",nOver,"Overdue")+stat("today","amber",nToday,"Due today")+stat("come","amber",nCome,"Due to come in")+stat("paused","amber",nPause,"App paused, no visit in 90 days")+stat("labs","amber",nLab,"New labs to review")+stat("low","amber",nLow,"Running low")+stat("added","amber",nAdd,"Added by patient")+stat("cyc","amber",nCyc,"Cycle changed by patient")+stat("quiet","",nQuiet,"Not opened app in 7 days")+stat("nologin","",nNoLogin,"No login yet")+stat("noproto","",nNoProto,"No active protocol")+'</div>';
   if(must.length&&(f==="all"||f==="must")){var flat=[];must.forEach(function(x){x.meds.forEach(function(m){flat.push([x.c,m])})});var show=f==="must"?flat:flat.slice(0,5);
     h+='<div class="card"><h2>Must set medication</h2><p class="muted small" style="margin-top:0">Bought in the last 90 days with no current schedule.</p><div class="list">'+show.map(function(x){return mustSetRow(x[0],x[1])}).join("")+'</div>'+(flat.length>show.length?'<button class="btn ghost sm" id="mustAll" style="margin-top:10px">Show all '+flat.length+'</button>':"")+'</div>'}
   var sy=Object.keys(A.clinic).map(function(k){return A.clinic[k].synced_at}).sort().pop();
@@ -791,7 +791,7 @@ function editPatient(p,pre,after){
     '<div class="field"><label>Name</label><input id="fName" value="'+esc(v.name)+'"></div>'+
     '<div class="grid2"><div class="field"><label>Email (used for login)</label><input id="fEmail" type="email" autocapitalize="off" value="'+esc(v.email||"")+'"></div><div class="field"><label>Phone</label><input id="fPhone" type="tel" value="'+esc(v.phone||"")+'"></div></div>'+
     '<div class="field"><label>Notes (staff only)</label><textarea id="fNotes">'+esc(v.notes||"")+'</textarea></div>'+
-    (p?'<div class="field"><label for="fActive">App access</label><select id="fActive">'+[["auto","Automatic (needs a visit in the last 2 months)"],["always","Always on"],["off","Inactive (can only make an appointment)"]].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===(!v.active?"off":v.access_always?"always":"auto")?" selected":"")+'>'+o[1]+'</option>'}).join("")+'</select></div>':"")+
+    (p?'<div class="field"><label for="fActive">App access</label><select id="fActive">'+[["auto","Automatic (needs a visit in the last 90 days)"],["always","Always on"],["off","Inactive (can only make an appointment, no doses)"]].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===(!v.active?"off":v.access_always?"always":"auto")?" selected":"")+'>'+o[1]+'</option>'}).join("")+'</select></div>':"")+
     '<div class="row"><button class="btn" id="fSave">Save</button><button class="btn ghost" id="fCancel">Cancel</button>'+(p?'<button class="btn danger right" id="fDel">Delete</button>':"")+'</div>');
   $("fCancel").onclick=closeSheet;
   $("fSave").onclick=async function(){

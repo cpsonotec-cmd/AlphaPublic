@@ -215,6 +215,8 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 .tapinfo{display:block;width:100%;text-align:left;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}.look{color:#B42323;font-weight:600;font-size:12.5px}
 .chipr{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0}.chipr button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:9px 14px;font-weight:600;font-size:14px}.chipr button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .syr{display:block;width:100%;max-width:330px;height:auto;margin:14px auto 0;background:#fff;border:1px solid var(--line);border-radius:14px}.syrwarn{border-left:4px solid var(--red);background:#fff;border-radius:8px;padding:10px 12px;margin-top:12px;font-size:14px}
+.gdose{display:block;width:100%;text-align:left;background:#1D222A;border:1px solid #39414D;border-radius:12px;padding:12px 14px;margin-bottom:8px;color:#fff}.gdose span{display:block;color:#B4BAC3;font-size:13.5px;margin-top:3px}
+#sheet{z-index:120}#askBox{z-index:125}.toast{z-index:130}
 </style>
 </head>
 <body>
@@ -347,7 +349,8 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
     <a class="btn" id="gateBook" style="text-decoration:none" target="_blank" rel="noopener noreferrer">Make an appointment</a>
     <a class="btn ghost" style="color:#fff;border-color:#39414D;text-decoration:none" href="tel:6316750516">Call 631-675-0516</a>
     <button class="btn ghost" style="color:#fff;border-color:#39414D" onclick="boot()">I was just seen. Check again</button>
-    <p class="muted" style="color:#9AA2AE;font-size:13px;margin-top:18px">Need your dose instructions, lab results or records? Call us and we will help. Do not stop or change a medication on your own. In an emergency call 911.</p>
+    <div id="gateDoses"></div>
+    <p class="muted" style="color:#9AA2AE;font-size:13px;margin-top:18px">Need help with a dose, lab results or records? Call us and we will help. Do not stop or change a medication on your own. In an emergency call 911.</p>
   </div>
   <button class="btn ghost" id="gateOut" style="display:none;color:#fff;border-color:#39414D" onclick="hardOut()">Sign out</button>
 </div></div>
@@ -506,7 +509,7 @@ function bookBtn(cls){return '<a class="'+cls+'" style="text-decoration:none;tex
 function alertCards(){
   var t=iso(),h='',v=visitInfo(),said=false;
   function note(){var n=(DB.follow||{}).note;if(!n||said)return '';said=true;return '<div style="margin:0 0 12px;font-size:14px"><b>From the clinic:</b> '+esc(n)+'</div>'}
-  if(ACC&&ACC.until&&!(v&&v.next)&&!DB.visits.next&&daysBetween(t,ACC.until)<=14)h+='<div class="card" style="margin-top:12px;border-left:4px solid var(--warn)"><div style="font-weight:700;color:#8A5B00">Come in '+(ACC.until<=t?'now':'by '+fmtDate(ACC.until))+' to keep using the app</div><div class="muted" style="margin:6px 0 12px">The app pauses after 2 months without a visit.</div>'+bookBtn('pill take')+'</div>';
+  if(ACC&&ACC.until&&!(v&&v.next)&&!DB.visits.next&&daysBetween(t,ACC.until)<=14)h+='<div class="card" style="margin-top:12px;border-left:4px solid var(--warn)"><div style="font-weight:700;color:#8A5B00">Come in '+(ACC.until<=t?'now':'by '+fmtDate(ACC.until))+' to keep using the app</div><div class="muted" style="margin:6px 0 12px">The app pauses after 90 days without a visit.</div>'+bookBtn('pill take')+'</div>';
   var order=medNames().map(function(n){return [n,bottleEnd(n)]}).filter(function(x){return x[1]&&x[1].days>0&&x[1].days<=ARRIVE_DAYS+3});
   if(v&&v.due&&!v.next&&(v.due<t||!order.some(function(x){return isTrt(x[0])}))&&daysBetween(t,v.due)<=7)h+='<div class="card" style="margin-top:12px;border-left:4px solid var(--red)"><div style="font-weight:700;color:#B42323">'+(v.due<t?'Clinic visit overdue':'Clinic visit due '+(v.due===t?'today':fmtDate(v.due)))+'</div><div class="muted" style="margin:6px 0 12px">'+(v.monthly?'You need a visit every month to stay on testosterone and renew your prescription. ':'It is time for your next visit. ')+'Already booked? You can ignore this.</div>'+note()+bookBtn('pill take')+'</div>';
   var ld=labsDue();if(ld&&daysBetween(t,ld)<=14)h+='<div class="card" style="margin-top:12px;border-left:4px solid '+(ld<t?'var(--red)':'var(--warn)')+'"><div style="font-weight:700;color:'+(ld<t?'#B42323':'#8A5B00')+'">'+(ld<t?'Labs overdue':'Labs due '+(ld===t?'today':fmtDate(ld)))+'</div><div class="muted" style="margin:6px 0 12px">'+(ld<t?'Your blood work was due '+fmtDate(ld)+'. ':'')+'Contact the clinic if you need a lab order. Already done? Add your results.</div>'+note()+'<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="pill take" onclick="labSheet()">Add results</button>'+bookBtn('pill')+'</div></div>';
@@ -649,7 +652,7 @@ function medSheet(id,date,time){
     [].forEach.call(document.querySelectorAll('#y-pre button'),function(b){b.classList.toggle('on',+b.dataset.m===mx&&b.dataset.u===u)});
     $('y-dose').innerHTML=(x.amt!=null&&m.unit0!=='mL'?'Dose: <b>'+esc(uTxt(x.amt,m.unit0))+'</b>':'')+(ml?(x.amt!=null&&m.unit0!=='mL'?' · ':'')+'Draw: <b>'+r4(ml)+' mL</b>':'');
     $('y-ask').style.display=ml?'':'none';
-    if(!ml)o='<div class="syrwarn"><b>We cannot show the line yet.</b> '+(m.mine?'Tap Edit on this medication and enter the mL to draw from your prescription label.':'The clinic has not entered how many mL to draw. Call or text 631-675-0516 before you inject. Do not guess.')+'</div>';
+    if(!ml)o='<div class="syrwarn"><b>We cannot show the line yet.</b> '+(m.mine&&!PAUSED?'Tap Edit on this medication and enter the mL to draw from your prescription label.':'The clinic has not entered how many mL to draw. Call or text 631-675-0516 before you inject. Do not guess.')+'</div>';
     else if(!$('y-max').value)o='<p class="muted" style="margin-top:12px">Look at the side of your syringe for the biggest number, then tap a size or type it.</p>';
     else if(!(mx>0)||(u==='units'&&mx>100)||(u==='mL'&&mx>60)||(u==='units'&&mx<10))o='<div class="syrwarn">Check that number. Insulin syringes go up to 100 units or less. If yours is marked in mL or cc, choose mL.</div>';
     else{
@@ -1039,9 +1042,14 @@ function providerReport(){
 /* ---------- account ---------- */
 var ACC=null,PAUSED=false;
 function gate(title,msg,form,out,paused){PAUSED=!!paused;$('gatePaused').style.display=paused?'':'none';$('gate').classList.add('on');$('gateTitle').textContent=title;$('gateMsg').textContent=msg||'';$('gateMsg').style.color='#9AA2AE';$('gateForm').style.display=form?'':'none';$('gateOut').style.display=out?'':'none'}
-/* signed in, but not seen in 2 months or marked inactive: book a visit, nothing else (the database blocks the rest) */
-function pausedGate(){PT=null;DB=blank();closeSheet();closeAsk();$('gateBook').href=BOOK_URL;
-  gate(ACC.why==='inactive'?'Your account is inactive':'Time for a visit',(ACC.why==='inactive'?'Book a visit to get started again.':(ACC.from_visit?'We last saw you '+parseISO(ACC.last).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})+'. ':'')+'The app needs a clinic visit every 2 months.')+' Your app opens again after you come in.',false,true,true)}
+/* signed in, but not seen in 90 days: book a visit and look up current doses. Marked inactive: book a visit only (the database blocks the rest) */
+async function pausedGate(){PT=null;DB=blank();closeSheet();closeAsk();$('gateBook').href=BOOK_URL;
+  gate(ACC.why==='inactive'?'Your account is inactive':'Time for a visit',(ACC.why==='inactive'?'Book a visit to get started again.':(ACC.from_visit?'We last saw you '+parseISO(ACC.last).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})+'. ':'')+'The app needs a clinic visit every 90 days.')+' Your app opens again after you come in.',false,true,true);
+  $('gateDoses').innerHTML='';if(ACC.why==='inactive')return;
+  var r=await sb.rpc('program_my_doses');if(!PAUSED)return;
+  if(r.error||!r.data){$('gateDoses').innerHTML='<p style="color:#9AA2AE;font-size:13.5px;margin:22px 0 0">Your doses could not be loaded. Call us before you take anything you are not sure about.</p>';return}
+  DB.meds=r.data.map(toMed);
+  if(DB.meds.length)$('gateDoses').innerHTML='<h3 style="color:#fff;font-size:17px;margin:24px 0 8px">Your current doses</h3>'+DB.meds.map(function(m){return '<button class="gdose" onclick="medSheet(\''+m.id+'\')"><b>'+esc(m.name)+'</b><span>'+esc(doseTxt(m)||'Call for your dose')+'</span><span>'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+(m.start>iso()?' · starts '+fmtDate(m.start):'')+'</span><span style="color:#FF7A7A;font-weight:600">'+(isInj(m)?'Show how much to draw':'Details')+'</span></button>'}).join('')+'<p style="color:#9AA2AE;font-size:13px;margin:8px 0 0">For reference only. You cannot log doses while the app is paused.</p>'}
 async function checkAccess(){var r=await sb.rpc('program_my_access');if(r.error||!r.data)return null;ACC=r.data;return ACC.ok===true}
 function gateErr(m){$('gateMsg').textContent=m;$('gateMsg').style.color='#FF7A7A'}
 async function doAuth(){
@@ -1110,7 +1118,7 @@ async function boot(){
 }
 /* reopened from the home screen: pick up the clinic's changes and a new day */
 var lastLoad=Date.now();
-document.addEventListener('visibilitychange',async function(){if(document.visibilityState!=='visible')return;if(PAUSED){boot();return}if(!PT||Date.now()-lastLoad<60000)return;lastLoad=Date.now();if(await checkAccess()===false){pausedGate();return}if(await load()&&PT)render()});
+document.addEventListener('visibilitychange',async function(){if(document.visibilityState!=='visible')return;if(PAUSED){if(!$('sheet').classList.contains('on'))boot();return}if(!PT||Date.now()-lastLoad<60000)return;lastLoad=Date.now();if(await checkAccess()===false){pausedGate();return}if(await load()&&PT)render()});
 boot();
 </script>
 </body>
