@@ -563,7 +563,7 @@ function cycleLine(m,st){
 /* doses in a full bottle of the size the clinic saved */
 function fullBottle(m){
   var ml=+m.bottleMl||0,byMl=ml&&(m.dayDoses||+m.vol),size=byMl?ml:+m.bottleAmt||0;if(!size||(!byMl&&(m.dayDoses||!m.amt)))return null;
-  var c=Object.assign({},m,{end:'',paused:false}),left=size,n=0,from=m.start;
+  var c=Object.assign({},m,{end:'',paused:false}),left=size,n=0,from=m.start;for(var k=0;k<90;k++)if(slotsFor(c,plus(m.start,k)).length){from=plus(m.start,k);break}
   for(var i=0;i<400;i++){var ds=plus(from,i),sl=slotsFor(c,ds);for(var j=0;j<sl.length;j++){var u=byMl?+sl[j].med.vol||0:+sl[j].med.amt||0;if(!u)continue;if(left+1e-9<u)return n?{n:n,days:i}:null;left-=u;n++}}
   return n?{n:n,days:null}:null;
 }
