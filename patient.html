@@ -343,6 +343,12 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
     <button type="button" class="btn ghost" style="color:#fff;border-color:#39414D" onclick="forgot()">Forgot password?</button>
     <p class="muted" style="color:#9AA2AE;font-size:12.5px;text-align:center;margin-top:18px">The clinic sets up your login. Call or text 631-675-0516 for help.<br>This is protected health information. Do not share your password.</p>
   </form>
+  <div id="gatePaused" style="display:none">
+    <a class="btn" id="gateBook" style="text-decoration:none" target="_blank" rel="noopener noreferrer">Make an appointment</a>
+    <a class="btn ghost" style="color:#fff;border-color:#39414D;text-decoration:none" href="tel:6316750516">Call 631-675-0516</a>
+    <button class="btn ghost" style="color:#fff;border-color:#39414D" onclick="boot()">I was just seen. Check again</button>
+    <p class="muted" style="color:#9AA2AE;font-size:13px;margin-top:18px">Need your dose instructions, lab results or records? Call us and we will help. Do not stop or change a medication on your own. In an emergency call 911.</p>
+  </div>
   <button class="btn ghost" id="gateOut" style="display:none;color:#fff;border-color:#39414D" onclick="hardOut()">Sign out</button>
 </div></div>
 <div class="sheet" id="askBox" onclick="if(event.target===this)closeAsk()"></div>
@@ -500,6 +506,7 @@ function bookBtn(cls){return '<a class="'+cls+'" style="text-decoration:none;tex
 function alertCards(){
   var t=iso(),h='',v=visitInfo(),said=false;
   function note(){var n=(DB.follow||{}).note;if(!n||said)return '';said=true;return '<div style="margin:0 0 12px;font-size:14px"><b>From the clinic:</b> '+esc(n)+'</div>'}
+  if(ACC&&ACC.until&&!(v&&v.next)&&!DB.visits.next&&daysBetween(t,ACC.until)<=14)h+='<div class="card" style="margin-top:12px;border-left:4px solid var(--warn)"><div style="font-weight:700;color:#8A5B00">Come in '+(ACC.until<=t?'now':'by '+fmtDate(ACC.until))+' to keep using the app</div><div class="muted" style="margin:6px 0 12px">The app pauses after 2 months without a visit.</div>'+bookBtn('pill take')+'</div>';
   var order=medNames().map(function(n){return [n,bottleEnd(n)]}).filter(function(x){return x[1]&&x[1].days>0&&x[1].days<=ARRIVE_DAYS+3});
   if(v&&v.due&&!v.next&&(v.due<t||!order.some(function(x){return isTrt(x[0])}))&&daysBetween(t,v.due)<=7)h+='<div class="card" style="margin-top:12px;border-left:4px solid var(--red)"><div style="font-weight:700;color:#B42323">'+(v.due<t?'Clinic visit overdue':'Clinic visit due '+(v.due===t?'today':fmtDate(v.due)))+'</div><div class="muted" style="margin:6px 0 12px">'+(v.monthly?'You need a visit every month to stay on testosterone and renew your prescription. ':'It is time for your next visit. ')+'Already booked? You can ignore this.</div>'+note()+bookBtn('pill take')+'</div>';
   var ld=labsDue();if(ld&&daysBetween(t,ld)<=14)h+='<div class="card" style="margin-top:12px;border-left:4px solid '+(ld<t?'var(--red)':'var(--warn)')+'"><div style="font-weight:700;color:'+(ld<t?'#B42323':'#8A5B00')+'">'+(ld<t?'Labs overdue':'Labs due '+(ld===t?'today':fmtDate(ld)))+'</div><div class="muted" style="margin:6px 0 12px">'+(ld<t?'Your blood work was due '+fmtDate(ld)+'. ':'')+'Contact the clinic if you need a lab order. Already done? Add your results.</div>'+note()+'<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="pill take" onclick="labSheet()">Add results</button>'+bookBtn('pill')+'</div></div>';
@@ -1030,7 +1037,12 @@ function providerReport(){
   w.document.close();setTimeout(function(){w.print()},400);
 }
 /* ---------- account ---------- */
-function gate(title,msg,form,out){$('gate').classList.add('on');$('gateTitle').textContent=title;$('gateMsg').textContent=msg||'';$('gateMsg').style.color='#9AA2AE';$('gateForm').style.display=form?'':'none';$('gateOut').style.display=out?'':'none'}
+var ACC=null,PAUSED=false;
+function gate(title,msg,form,out,paused){PAUSED=!!paused;$('gatePaused').style.display=paused?'':'none';$('gate').classList.add('on');$('gateTitle').textContent=title;$('gateMsg').textContent=msg||'';$('gateMsg').style.color='#9AA2AE';$('gateForm').style.display=form?'':'none';$('gateOut').style.display=out?'':'none'}
+/* signed in, but not seen in 2 months or marked inactive: book a visit, nothing else (the database blocks the rest) */
+function pausedGate(){PT=null;DB=blank();closeSheet();closeAsk();$('gateBook').href=BOOK_URL;
+  gate(ACC.why==='inactive'?'Your account is inactive':'Time for a visit',(ACC.why==='inactive'?'Book a visit to get started again.':(ACC.from_visit?'We last saw you '+parseISO(ACC.last).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})+'. ':'')+'The app needs a clinic visit every 2 months.')+' Your app opens again after you come in.',false,true,true)}
+async function checkAccess(){var r=await sb.rpc('program_my_access');if(r.error||!r.data)return null;ACC=r.data;return ACC.ok===true}
 function gateErr(m){$('gateMsg').textContent=m;$('gateMsg').style.color='#FF7A7A'}
 async function doAuth(){
   var e=$('g-email').value.trim(),p=$('g-pass').value;if(!e||!p){gateErr('Enter your email and password.');return}
@@ -1088,7 +1100,8 @@ async function boot(){
   if(p.error){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
   if(!p.data){var st=await sb.from('program_staff').select('user_id').eq('user_id',ME.id).maybeSingle();if(st.data){location.replace('program.html');return}
     gate('Not set up yet','This login is not linked to a program. Call or text the clinic at 631-675-0516.',false,true);return}
-  if(!p.data.active){gate('Program not active','Call or text the clinic at 631-675-0516.',false,true);return}
+  var ok=await checkAccess();if(ok===null){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
+  if(!ok){sb.from('program_patients').update({last_seen_at:new Date().toISOString()}).eq('id',p.data.id).then(function(){});pausedGate();return}
   PT=p.data;
   if(!(await load())){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
   render();$('gate').classList.remove('on');
@@ -1097,7 +1110,7 @@ async function boot(){
 }
 /* reopened from the home screen: pick up the clinic's changes and a new day */
 var lastLoad=Date.now();
-document.addEventListener('visibilitychange',async function(){if(document.visibilityState!=='visible'||!PT||Date.now()-lastLoad<60000)return;lastLoad=Date.now();if(await load()&&PT)render()});
+document.addEventListener('visibilitychange',async function(){if(document.visibilityState!=='visible')return;if(PAUSED){boot();return}if(!PT||Date.now()-lastLoad<60000)return;lastLoad=Date.now();if(await checkAccess()===false){pausedGate();return}if(await load()&&PT)render()});
 boot();
 </script>
 </body>
