@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261226053425">
+<meta name="build" content="20261226060950">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -350,7 +350,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   </form>
   <div id="gatePaused" style="display:none">
     <a class="btn" id="gateBook" style="text-decoration:none" target="_blank" rel="noopener noreferrer">Make an appointment</a>
-    <a class="btn ghost" style="color:#fff;border-color:#39414D;text-decoration:none" href="tel:6316750516">Call 631-675-0516</a>
+    <a class="btn ghost" style="color:#fff;border-color:#39414D;text-decoration:none" data-call href="tel:6316750516">Call 631-675-0516</a>
     <button class="btn ghost" style="color:#fff;border-color:#39414D" onclick="boot()">I was just seen. Check again</button>
     <div id="gateDoses"></div>
     <p class="muted" style="color:#9AA2AE;font-size:13px;margin-top:18px">Need help with a dose, lab results or records? Call us and we will help. Do not stop or change a medication on your own. In an emergency call 911.</p>
@@ -364,7 +364,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 /* Patient app. Doses are set by the clinic in program.html; patients only see and log their own (enforced by the database). */
 var sb=supabase.createClient("https://fmpgaggrxnuypvsqhfan.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtcGdhZ2dyeG51eXB2c3FoZmFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM2Mzk0NDEsImV4cCI6MjA5OTIxNTQ0MX0.7r6PW2BGOUWtNcZW87G6z_yE5VP3OhQuDQDccAcqK1k",{auth:{persistSession:true,autoRefreshToken:true,storageKey:"alphaprogram_auth"}});
 var ME=null,PT=null,DB=blank(),SHOWN_DAYS=370;
-var BOOK_URL="https://www.tebra.com/care/practice/alpha-performance-clinic-711114",VISIT_DAYS=30,ARRIVE_DAYS=7;   // a new bottle takes about a week to arrive
+var BOOK_URL="https://www.tebra.com/care/practice/alpha-performance-clinic-711114",VISIT_DAYS=30,ARRIVE_DAYS=7,EXPIRE_DAYS=90;   // a new bottle takes about a week to arrive
 function blank(){return {labs:[],follow:null,bottles:[],visits:{},supply:[],meds:[],logs:[],scans:[],reqs:[],refs:[]}}
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
@@ -509,7 +509,7 @@ function visitInfo(){
   return {next:DB.visits.next&&DB.visits.next>=t?DB.visits.next:null,due:followDue(seen,every,f.next_visit_on,f.set_on,plus),monthly:trt&&every===30,note:f.note||''};
 }
 /* the bottle is finished when it runs out or must be discarded, whichever is first */
-function bottleEnd(name){var b=bottleOf(name);if(!b)return null;var dis=plus(b.given_on,b.discard_days),x=supplyInfo(name),out=x&&x.out,end=out&&out<dis?out:dis;return {b:b,discard:dis,out:out,end:end,why:out&&out<dis?'out':'discard',by:plus(end,-ARRIVE_DAYS),days:daysBetween(iso(),end)}}
+function bottleEnd(name){var b=bottleOf(name);if(!b)return null;var dis=plus(b.given_on,b.discard_days),exp=plus(b.filled_on||b.given_on,EXPIRE_DAYS);if(exp<dis)dis=exp;var x=supplyInfo(name),out=x&&x.out,end=out&&out<dis?out:dis;return {b:b,discard:dis,out:out,end:end,why:out&&out<dis?'out':'discard',by:plus(end,-ARRIVE_DAYS),days:daysBetween(iso(),end)}}
 function bookBtn(cls){return '<a class="'+cls+'" style="text-decoration:none;text-align:center'+(cls==='pill'?';color:inherit':'')+'" href="'+BOOK_URL+'" target="_blank" rel="noopener noreferrer">Make an appointment</a>'}
 function alertCards(){
   var t=iso(),h=DB.meds.filter(needAck).map(changeCard).join(''),v=visitInfo(),said=false;
@@ -1013,6 +1013,19 @@ function ask(msg,onYes,yesLabel){
   $('askYes').onclick=function(){closeAsk();onYes()};
 }
 function closeAsk(){$('askBox').classList.remove('on')}
+/* every appointment button asks first: online or by phone. The phone choice explains the AI agent before it dials. */
+var OFFICE='6316750516';
+function askShow(h){$('askBox').innerHTML='<div class="inner">'+h+'<button class="btn quiet" onclick="closeAsk()">Cancel</button></div>';$('askBox').classList.add('on')}
+function bookAsk(){
+  askShow('<h3>Make an appointment</h3><p class="muted">How would you like to book?</p><a class="btn" data-go style="text-decoration:none" id="bkWeb" target="_blank" rel="noopener noreferrer" href="'+BOOK_URL+'">Book online</a><button class="btn ghost" id="bkCall">Call the office</button>');
+  $('bkWeb').onclick=function(){setTimeout(closeAsk,300)};$('bkCall').onclick=callAsk;
+}
+function callAsk(){
+  askShow('<h3>Before you call</h3><p style="line-height:1.5"><b>An AI agent may answer.</b> It is very good at booking and rebooking appointments.</p><p style="line-height:1.5">Want to speak to a human? Just tell the agent to have someone call or text you back.</p><a class="btn" data-go style="text-decoration:none" id="bkDial" href="tel:'+OFFICE+'">Call 631-675-0516</a>');
+  $('bkDial').onclick=function(){setTimeout(closeAsk,300)};
+}
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('data-go'))return;
+  if(a.getAttribute('href')===BOOK_URL){e.preventDefault();bookAsk()}else if(a.hasAttribute('data-call')){e.preventDefault();callAsk()}});
 function closeSheet(){$('sheet').classList.remove('on')}
 var calMonth=new Date().getMonth(), calYear=new Date().getFullYear(), calSel=iso();
 function shiftMonth(n){
