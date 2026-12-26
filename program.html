@@ -358,7 +358,7 @@ function setTabs(list){$("tabs").innerHTML=list.map(function(t){return '<button 
 /* ====================================================================
    ADMIN
 ==================================================================== */
-var A={prods:[],acc:{},labs:{},labRows:[],follow:{},scans:[],reqs:[],refs:[],reqAll:false,clinic:{},dismissed:{},patients:[],byId:{},pmap:{},lmap:{},smap:{},bmap:{},opens:{},detail:null,seq:0,loaded:false,shown:200,filter:"all",q:"",openId:null};
+var A={prods:[],pharms:[],acc:{},labs:{},labRows:[],follow:{},scans:[],reqs:[],refs:[],reqAll:false,clinic:{},dismissed:{},patients:[],byId:{},pmap:{},lmap:{},smap:{},bmap:{},opens:{},detail:null,seq:0,loaded:false,shown:200,filter:"all",q:"",openId:null};
 async function pageAll(q){var out=[],n=0;for(;;){var r=await q().range(n,n+999);if(r.error)return r;out=out.concat(r.data||[]);if((r.data||[]).length<1000)return {data:out};n+=1000}}
 /* one key per medication, whatever it is called: "TRT" and "Testosterone", "Tirzepatide 5mg" and "Tirzepatide" */
 function medKey(n){
@@ -532,7 +532,7 @@ function wireLabs(p){
 /* ---------- pharmacies: the same medication can come in different strengths, so the draw amount belongs to the pharmacy ---------- */
 function same(a,b){return (a||"").trim().toLowerCase()===(b||"").trim().toLowerCase()}
 function prodsFor(name){return A.prods.filter(function(x){return same(x.medication,name)})}
-function pharmNames(){return A.prods.map(function(x){return x.pharmacy}).filter(function(n,i,a){return a.indexOf(n)===i}).sort()}
+function pharmNames(){return A.pharms.map(function(x){return x.name}).concat(A.prods.map(function(x){return x.pharmacy})).filter(function(n,i,a){return a.findIndex(function(z){return same(z,n)})===i}).sort()}
 function strTxt(x){return x.strength?(+x.strength)+" "+(x.unit||x.dose_unit||"mg")+"/mL":""}
 function drawTxt(p){return hasDays(p)?doseText(p):p.volume_ml?(+p.volume_ml)+" mL":p.dose_unit==="mL"&&p.dose_amount?(+p.dose_amount)+" mL":""}
 function drawWait(p){return !!(p.active&&p.draw_changed_at&&!p.draw_ack_at)}
@@ -548,10 +548,12 @@ function renderPharm(){
   var old=all.filter(function(r){var x=r[1],ps=prodsFor(x.medication);return x.pharmacy&&ps.some(function(q){return q.is_current})&&!ps.some(function(q){return q.is_current&&same(q.pharmacy,x.pharmacy)})});
   function list(t,sub,rows){return rows.length?'<div class="card"><h2>'+t+' ('+rows.length+')</h2><p class="muted small" style="margin-top:0">'+sub+'</p><div class="list">'+rows.slice(0,100).map(function(r){return '<div class="item click" data-go="'+r[0].id+'"><div class="grow"><div class="t">'+esc(r[0].name)+'</div><div class="s">'+esc(r[1].medication)+' · '+esc(r[1].pharmacy||"no pharmacy")+' · draw '+esc(drawTxt(r[1])||"not set")+'</div></div></div>'}).join("")+'</div></div>':""}
   A.prods.forEach(function(x){(by[x.medication]=by[x.medication]||[]).push(x)});
-  $("main").innerHTML='<div class="card"><div class="row"><h2 class="grow" style="margin:0">Pharmacies and strengths</h2><button class="btn sm" id="phAdd">+ Add</button></div><p class="muted small" style="margin-bottom:0">The same medication can be stronger or weaker from another pharmacy, so the amount to draw changes. Copy the strength from the label. Changes here do not change any patient: open each patient to update their draw amount.</p></div>'+
+  $("main").innerHTML='<div class="card"><div class="row"><h2 class="grow" style="margin:0">Pharmacies and strengths</h2><button class="btn sm" id="phAdd">+ Add strength</button></div><p class="muted small" style="margin-bottom:0">The same medication can be stronger or weaker from another pharmacy, so the amount to draw changes. Copy the strength from the label. Changes here do not change any patient: open each patient to update their draw amount.</p></div><div class="card"><h2>Our pharmacies</h2><div class="list">'+A.pharms.map(function(x){var n=all.filter(function(r){return same(r[1].pharmacy,x.name)}).length;return '<div class="item"><div class="grow"><div class="t">'+esc(x.name)+'</div><div class="s">'+n+(n===1?" patient medication":" patient medications")+'</div></div><button class="btn ghost sm" data-pnx="'+x.id+'">Remove</button></div>'}).join("")+'</div><div class="row" style="margin-top:10px"><input class="search grow" id="pnNew" maxlength="60" placeholder="Add another pharmacy" aria-label="Pharmacy name"><button class="btn sm" id="pnGo">Add</button></div></div>'+
     list("Waiting for the patient to confirm","Their draw amount changed and they have not confirmed it in the app. Consider calling.",wait)+list("Still set to a pharmacy you no longer use","Check which bottle they have, then update the pharmacy and draw amount.",old)+list("No pharmacy set","Add the pharmacy so the patient can match it to their bottle.",none)+
     Object.keys(by).sort().map(function(m){return '<div class="card"><h2>'+esc(m)+'</h2>'+by[m].map(function(x){var n=all.filter(function(r){return same(r[1].medication,m)&&same(r[1].pharmacy,x.pharmacy)}).length;return '<div class="proto '+(x.is_current?"":"off")+'"><div class="h"><span class="t">'+esc(x.pharmacy)+'</span><span class="pill '+(x.is_current?"good":"slate")+'">'+(x.is_current?"Using now":"Not using now")+'</span>'+(x.strength?'<span class="pill slate">'+esc(strTxt(x))+'</span>':'<span class="pill red">Strength missing</span>')+'<span class="right"></span><button class="btn ghost sm" data-ph="'+x.id+'">Edit</button></div>'+(x.note?'<div class="i">'+esc(x.note)+'</div>':"")+'<div class="i">'+n+(n===1?" patient":" patients")+'</div></div>'}).join("")+'</div>'}).join("");
   $("phAdd").onclick=function(){pharmSheet(null)};
+  $("pnGo").onclick=async function(){var n=$("pnNew").value.trim();if(!n)return;this.disabled=true;var r=await sb.from("program_pharmacies").insert({name:n});if(r.error){this.disabled=false;toast(r.error.code==="23505"?"That pharmacy is already listed":r.error.message);return}await loadAdmin();render();toast("Pharmacy added")};
+  [].forEach.call($("main").querySelectorAll("[data-pnx]"),function(b){b.onclick=async function(){var x=A.pharms.filter(function(q){return q.id===b.dataset.pnx})[0];if(!await confirmDlg("Remove "+x.name+" from the list? Patients and strengths already using it stay as they are.","Remove"))return;var r=await sb.from("program_pharmacies").delete().eq("id",x.id);if(r.error){toast(r.error.message);return}await loadAdmin();render()}});
   [].forEach.call($("main").querySelectorAll("[data-ph]"),function(b){b.onclick=function(){pharmSheet(A.prods.filter(function(x){return x.id===b.dataset.ph})[0])}});
   [].forEach.call($("main").querySelectorAll("[data-go]"),function(b){b.onclick=function(){A.openId=b.dataset.go;curTab="patients";render()}});
 }
@@ -639,7 +641,7 @@ async function setFromPurchase(cid,med){
 /* The whole board arrives in one answer (program_board): active schedules and the last 8 days of doses.
    Full history, notes and scans load only for the patient being viewed. */
 async function loadAdmin(){
-  var my=++A.seq,r=await Promise.all([sb.rpc("program_board",{p_today:todayISO()}),sb.from("program_reference").select("*").order("sort").order("name"),sb.from("program_pharmacy_products").select("*").order("medication").order("is_current",{ascending:false}).order("pharmacy")]);
+  var my=++A.seq,r=await Promise.all([sb.rpc("program_board",{p_today:todayISO()}),sb.from("program_reference").select("*").order("sort").order("name"),sb.from("program_pharmacy_products").select("*").order("medication").order("is_current",{ascending:false}).order("pharmacy"),sb.from("program_pharmacies").select("*").order("name")]);
   if(my!==A.seq)return;                          // a newer load is already on its way
   if(r[0].error||!r[0].data){console.error(r[0].error);toast(A.loaded?"Could not refresh. Showing the last data.":"Could not load. Check your connection and refresh the page.");return}
   var d=r[0].data;A.loaded=true;A.detail=null;A.scans=[];
@@ -649,7 +651,7 @@ async function loadAdmin(){
     (d.logs[p.id]||[]).forEach(function(l){(A.lmap[p.patient_id]=A.lmap[p.patient_id]||[]).push({patient_id:p.patient_id,protocol_id:p.id,scheduled_date:l[0],scheduled_time:l[1],status:l[2]?"taken":"skipped"})})});
   d.supply.forEach(function(x){(A.smap[x.patient_id]=A.smap[x.patient_id]||[]).push(x)});
   A.bmap={};(d.bottles||[]).forEach(function(b){A.bmap[b.patient_id+"|"+b.medication]=b});
-  A.opens=d.opens;A.reqs=d.requests;if(!r[1].error)A.refs=r[1].data;if(r[2]&&!r[2].error)A.prods=r[2].data;
+  A.opens=d.opens;A.reqs=d.requests;if(!r[1].error)A.refs=r[1].data;if(r[2]&&!r[2].error)A.prods=r[2].data;if(r[3]&&!r[3].error)A.pharms=r[3].data;
   A.clinic={};d.clinic.forEach(function(c){A.clinic[c.client_id]=c});
   A.acc=d.access||{};A.labs={};(d.labs||[]).forEach(function(x){A.labs[x[0]]={last:x[1],n:x[2]}});A.follow={};(d.follow||[]).forEach(function(x){A.follow[x.patient_id]=x});A.labRows=[];
   A.dismissed={};d.dismissed.forEach(function(x){A.dismissed[x[0]+"|"+x[1]]=1});
@@ -984,8 +986,8 @@ function editProto(x,pid,isCopy,bought){
     $("ePhW").classList.toggle("hidden",!inj);if(!inj)return;
     var ps=prodsFor($("eMed").value),ph=$("ePhm").value,sig=JSON.stringify([ps.map(function(x){return x.id}),ph,str()]);
     if($("ePhC").dataset.sig!==sig){$("ePhC").dataset.sig=sig;
-      $("ePhC").innerHTML=ps.map(function(x){return '<button type="button" class="chip sm '+(same(x.pharmacy,ph)&&(!x.strength||+x.strength===str())?"on":"")+'" data-pp="'+x.id+'">'+esc(x.pharmacy)+(x.strength?", "+esc(strTxt(x)):"")+(x.is_current?"":" (old)")+'</button>'}).join("");
-      [].forEach.call($("ePhC").children,function(b){b.onclick=function(){var x=ps.filter(function(q){return q.id===b.dataset.pp})[0];$("ePhm").value=x.pharmacy;
+      $("ePhC").innerHTML=ps.map(function(x){return '<button type="button" class="chip sm '+(same(x.pharmacy,ph)&&(!x.strength||+x.strength===str())?"on":"")+'" data-pp="'+x.id+'">'+esc(x.pharmacy)+(x.strength?", "+esc(strTxt(x)):"")+(x.is_current?"":" (old)")+'</button>'}).join("")+pharmNames().filter(function(n){return !ps.some(function(x){return same(x.pharmacy,n)})}).map(function(n){return '<button type="button" class="chip sm '+(same(n,ph)?"on":"")+'" data-pn="'+esc(n)+'">'+esc(n)+'</button>'}).join("");
+      [].forEach.call($("ePhC").children,function(b){b.onclick=function(){if(b.dataset.pn){if(!same(b.dataset.pn,$("ePhm").value))$("eStr").value="";$("ePhm").value=b.dataset.pn;drawBottle();return}var x=ps.filter(function(q){return q.id===b.dataset.pp})[0];$("ePhm").value=x.pharmacy;
         if(x.strength&&x.unit===$("eUnit").value){$("eStr").value=+x.strength;useStr(+x.strength,true)}else $("eStr").value="";drawBottle()}})}
     var hit=ps.filter(function(x){return same(x.pharmacy,ph)}),o="",wasP=!isNew&&v.pharmacy;
     if(!ph.trim())o='<div class="err">Enter the pharmacy. The amount to draw can be different at each one.</div>';
