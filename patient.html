@@ -396,7 +396,7 @@ var SITES_SQ=['Left abdomen','Right abdomen','Left thigh','Right thigh'];
 function toMed(p){
   var f={daily:'daily',every_n_days:'everyN',weekdays:'days',weekly:'days'}[p.schedule_type]||'daily';
   return {id:p.id,name:p.medication,phase:p.phase_label||'',form:p.route||'',dose:p.dose_amount==null?'':String(p.dose_amount),unit:p.dose_amount==null?'':(p.dose_unit||''),vol:p.volume_ml,
-    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,cycles:p.cycles||[],canCycle:p.patient_cycle!==false,dayDoses:p.schedule_type==='weekdays'&&p.day_doses&&Object.keys(p.day_doses).length?p.day_doses:null,amt:p.dose_amount==null?null:+p.dose_amount,unit0:p.dose_unit||'',bottleMl:+p.bottle_ml||0,bottleAmt:+p.bottle_amount||0,kind:p.kind||'medication',mine:p.added_by==='patient',td:timeCounts(p.time_doses),sched:p.schedule_type,
+    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,cycles:p.cycles||[],canCycle:p.patient_cycle!==false,dayDoses:p.schedule_type==='weekdays'&&p.day_doses&&Object.keys(p.day_doses).length?p.day_doses:null,amt:p.dose_amount==null?null:+p.dose_amount,unit0:p.dose_unit||'',bottleMl:+p.bottle_ml||0,bottleAmt:+p.bottle_amount||0,kind:p.kind||'medication',syr:p.syringe_max?{m:+p.syringe_max,u:p.syringe_unit}:null,needle:p.needle||'',mine:p.added_by==='patient',td:timeCounts(p.time_doses),sched:p.schedule_type,
     sites:/intramuscular/i.test(p.route||'')?SITES_IM:/subcutaneous/i.test(p.route||'')?SITES_SQ:null};
 }
 var DAYN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -637,7 +637,7 @@ function medSheet(id,date,time){
   var ref=refFor(m.name),day=null,h='';
   if(isInj(m)){
     if(m.dayDoses){day=date?parseISO(date).getDay():null;if(day==null||!m.dayDoses[day]){for(var i=0;i<14;i++){var d=parseISO(addD(i)).getDay();if(m.dayDoses[d]){day=d;break}}}}
-    h+=(m.dayDoses?'<label>Which day</label><div class="chipr" id="y-day">'+m.days.slice().sort().map(function(d){return '<button data-d="'+d+'">'+DAYN[d]+'</button>'}).join('')+'</div>':'')+'<div id="y-dose" style="margin-top:12px;font-size:16px"></div><div id="y-ask"><label for="y-max">What is the highest number on your syringe?</label><div class="row"><div><input id="y-max" inputmode="decimal" placeholder="e.g. 100"></div><div><select id="y-unit" aria-label="Marked in"><option value="units">units</option><option value="mL">mL (cc)</option></select></div></div><div class="chipr" id="y-pre">'+[[30,'units'],[50,'units'],[100,'units'],[1,'mL'],[3,'mL']].map(function(p){return '<button data-m="'+p[0]+'" data-u="'+p[1]+'">'+p[0]+' '+p[1]+'</button>'}).join('')+'</div></div><div id="y-out" aria-live="polite"></div>';
+    h+=(m.dayDoses?'<label>Which day</label><div class="chipr" id="y-day">'+m.days.slice().sort().map(function(d){return '<button data-d="'+d+'">'+DAYN[d]+'</button>'}).join('')+'</div>':'')+'<div id="y-dose" style="margin-top:12px;font-size:16px"></div><div id="y-ask"><div class="syrwarn" id="y-note"></div><label for="y-max">What is the highest number on your syringe?</label><div class="row"><div><input id="y-max" inputmode="decimal" placeholder="e.g. 100"></div><div><select id="y-unit" aria-label="Marked in"><option value="units">units</option><option value="mL">mL (cc)</option></select></div></div><div class="chipr" id="y-pre">'+[[30,'units'],[50,'units'],[100,'units'],[1,'mL'],[3,'mL']].map(function(p){return '<button data-m="'+p[0]+'" data-u="'+p[1]+'">'+p[0]+' '+p[1]+'</button>'}).join('')+'</div></div><div id="y-out" aria-live="polite"></div>';
   }else{
     var ts=m.td?Object.keys(m.td).sort():m.times;
     h+=ts.map(function(t){var o=onTime(m,t);return '<div class="card" style="margin-top:10px"><div style="font-weight:700">'+fmtTime(t)+'</div><div style="font-size:18px;margin-top:2px">'+(esc(doseTxt(o))||'As directed')+'</div>'+(o.amt?pillsSVG(+o.amt,o.unit0):'')+'</div>'}).join('');
@@ -645,6 +645,7 @@ function medSheet(id,date,time){
   h+='<p class="muted" style="margin-top:12px">'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+(m.form&&!isInj(m)?' · '+esc(m.form):'')+'</p>'+(m.notes?'<p style="white-space:pre-wrap"><b>Instructions:</b> '+esc(m.notes)+'</p>':'')+(ref?'<details class="card"><summary>About '+esc(ref.name)+'</summary>'+learnBody(ref)+'</details>':'');
   sheet(esc(m.name),h);
   if(!isInj(m))return;
+  var given=m.syr?m.syr.m+m.syr.u:'';function syrName(z){return z.m+(z.u==='units'?' unit':' mL')+' syringe'}
   function dose(){return m.dayDoses?Object.assign({},m,{vol:(m.dayDoses[day]||{}).ml,amt:(m.dayDoses[day]||{}).amt}):m}
   function draw(){
     var x=dose(),ml=+x.vol||(m.unit0==='mL'?+x.amt||0:0),mx=parseFloat(String($('y-max').value).replace(',','.')),u=$('y-unit').value,o='';
@@ -663,11 +664,13 @@ function medSheet(id,date,time){
         +(val<2*st?'<div class="syrwarn">This is a very small amount for this syringe. A smaller syringe will be more accurate.</div>':'')
         +(u==='units'?'<p class="muted" style="margin-top:10px">For U-100 insulin syringes only. Look for "U-100" on the side. The number is the line on the syringe, not the dose in '+esc(m.unit0||'mg')+'.</p>':'')
         +'<p class="muted" style="margin-top:6px">Lines vary by brand, so read the numbers on your own syringe. If this does not match your prescription label, do not inject. Call 631-675-0516.</p>';
-        try{var k=syrMem();k[m.name]=k.last={m:mx,u:u};localStorage.setItem('alpha_syringe',JSON.stringify(k))}catch(e){}}
+        try{var k=syrMem();k[m.name]={m:mx,u:u,c:given};k.last={m:mx,u:u};localStorage.setItem('alpha_syringe',JSON.stringify(k))}catch(e){}}
     }
+    var diff=m.syr&&mx>0&&(mx!==m.syr.m||u!==m.syr.u);
+    $('y-note').innerHTML='<b>Always double check your syringe.</b> '+(m.syr||m.needle?'The clinic gave you a <b>'+esc([m.syr?syrName(m.syr):'',m.needle?m.needle+' needle':''].filter(Boolean).join(', '))+'</b>. ':'')+(diff?'<span style="color:#B42323;font-weight:700">You picked a different size.</span> ':'')+'Look at the highest number printed on the one in your hand. '+(m.syr?'If it is not '+m.syr.m+' '+m.syr.u+', change it below before you draw.':'It must match the size below before you draw.');
     $('y-out').innerHTML=o;
   }
-  var mem=syrMem(),k=mem[m.name]||mem.last;if(k&&k.m>0){$('y-max').value=k.m;$('y-unit').value=k.u==='mL'?'mL':'units'}
+  var mem=syrMem(),k=mem[m.name];if(m.syr&&!(k&&k.c===given))k=m.syr;if(!k)k=mem.last;if(k&&k.m>0){$('y-max').value=k.m;$('y-unit').value=k.u==='mL'?'mL':'units'}
   $('y-max').oninput=function(){var n=parseFloat(this.value);if(n>=20)$('y-unit').value='units';else if(n<=5)$('y-unit').value='mL';draw()};$('y-unit').onchange=draw;
   [].forEach.call(document.querySelectorAll('#y-pre button'),function(b){b.onclick=function(){$('y-max').value=b.dataset.m;$('y-unit').value=b.dataset.u;draw()}});
   [].forEach.call(document.querySelectorAll('#y-day button'),function(b){b.onclick=function(){day=+b.dataset.d;draw()}});
