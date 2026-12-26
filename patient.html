@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="build" content="20261226050759">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -218,6 +219,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 .gdose{display:block;width:100%;text-align:left;background:#1D222A;border:1px solid #39414D;border-radius:12px;padding:12px 14px;margin-bottom:8px;color:#fff}.gdose span{display:block;color:#B4BAC3;font-size:13.5px;margin-top:3px}
 #sheet{z-index:120}#askBox{z-index:125}.toast{z-index:130}
 .chg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.chg>div{background:#EEF0F3;border-radius:10px;padding:10px;color:#15181D}.chg .nw{background:#FDE7E7}.chg span,.chg b,.chg i{display:block}.chg span{font-size:12px;color:#6B7280}.chg i{font-style:normal;font-size:20px;font-weight:800;margin-top:2px}#gate .card{color:#15181D}
+#newVer{position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:200;background:#EF4040;color:#fff;border:0;border-radius:999px;padding:11px 18px;font-weight:700;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.35);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -397,7 +399,7 @@ var SITES_SQ=['Left abdomen','Right abdomen','Left thigh','Right thigh'];
 function toMed(p){
   var f={daily:'daily',every_n_days:'everyN',weekdays:'days',weekly:'days'}[p.schedule_type]||'daily';
   return {id:p.id,name:p.medication,phase:p.phase_label||'',form:p.route||'',dose:p.dose_amount==null?'':String(p.dose_amount),unit:p.dose_amount==null?'':(p.dose_unit||''),vol:p.volume_ml,
-    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,cycles:p.cycles||[],canCycle:p.patient_cycle!==false,dayDoses:p.schedule_type==='weekdays'&&p.day_doses&&Object.keys(p.day_doses).length?p.day_doses:null,amt:p.dose_amount==null?null:+p.dose_amount,unit0:p.dose_unit||'',bottleMl:+p.bottle_ml||0,bottleAmt:+p.bottle_amount||0,kind:p.kind||'medication',syr:p.syringe_max?{m:+p.syringe_max,u:p.syringe_unit}:null,needle:p.needle||'',pharm:p.pharmacy||'',str:+p.strength||0,prev:p.prev_supply||null,parts:p.parts||null,chg:p.draw_changed_at||null,ack:p.draw_ack_at||null,mine:p.added_by==='patient',td:timeCounts(p.time_doses),sched:p.schedule_type,
+    freq:f,n:p.interval_days||2,days:p.schedule_type==='weekly'?[parseISO(p.start_date).getDay()]:(p.weekdays||[]),times:p.times&&p.times.length?p.times:['08:00'],start:p.start_date,end:p.end_date,notes:p.instructions||'',paused:!p.active,cycles:p.cycles||[],canCycle:p.patient_cycle!==false,dayDoses:p.schedule_type==='weekdays'&&p.day_doses&&Object.keys(p.day_doses).length?p.day_doses:null,amt:p.dose_amount==null?null:+p.dose_amount,unit0:p.dose_unit||'',bottleMl:+p.bottle_ml||0,bottleAmt:+p.bottle_amount||0,kind:p.kind||'medication',syr:p.syringe_max?{m:+p.syringe_max,u:p.syringe_unit}:null,needle:p.needle||'',pharm:p.pharmacy||'',brand:p.brand||'',str:+p.strength||0,prev:p.prev_supply||null,parts:p.parts||null,chg:p.draw_changed_at||null,ack:p.draw_ack_at||null,mine:p.added_by==='patient',td:timeCounts(p.time_doses),sched:p.schedule_type,
     sites:/intramuscular/i.test(p.route||'')?SITES_IM:/subcutaneous/i.test(p.route||'')?SITES_SQ:null};
 }
 var DAYN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -570,7 +572,7 @@ function fullBottle(m){
 function lastsTxt(d){return d==null?'over a year':d<14?d+(d===1?' day':' days'):'about '+Math.round(d/7*2)/2+' weeks'}
 function medCard(m){
   var t=iso(),st=m.paused?'Stopped':m.end&&m.end<t?'Finished':m.start>t?'Starts '+fmtDate(m.start):'';
-  return '<div class="card"'+(m.paused||(m.end&&m.end<t)?' style="opacity:.6"':'')+'><button class="tapinfo" onclick="medSheet(\''+m.id+'\')"><div style="font-weight:700;font-size:16px">'+esc(m.name)+(m.mine?'<span class="tagp">Added by you</span>':'')+(m.phase?'<span class="tagp">'+esc(m.phase)+'</span>':'')+(st?'<span class="tagp '+(m.start>t?'w':'')+'">'+st+'</span>':'')+'</div><div class="muted" style="margin-top:3px">'+esc([doseTxt(m),m.form].filter(Boolean).join(' · '))+'</div><div class="muted">'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+'</div>'+(isInj(m)&&m.pharm?'<div>Pharmacy: <b>'+esc(m.pharm)+'</b></div>'+(mix(m.parts,m.str,m.unit0)?'<div>Strength: <b>'+esc(mix(m.parts,m.str,m.unit0))+'</b></div>':'')+(bottleT(m)?'<div class="muted">Bottle: '+esc(bottleT(m))+'</div>':''):'')+(st&&!(m.start>t)?'':'<div class="look" style="margin-top:4px">'+(isInj(m)?'Show how much to draw':'Details')+'</div>')+'</button>'+(m.end&&!st?'<div class="muted">Through '+fmtDate(m.end)+'</div>':'')+(!st&&m.sites?'<div class="muted">Rotating sites · next: '+nextSite(m)+'</div>':'')+(function(){var f=st&&st.indexOf('Starts')!==0?null:fullBottle(m);return f?'<div class="muted">A full bottle'+(m.bottleMl?' ('+num(m.bottleMl)+' mL)':m.kind==='supplement'?' ('+esc(uTxt(num(m.bottleAmt),m.unit0))+')':'')+' is <b>'+f.n+(f.n===1?' dose':' doses')+', '+lastsTxt(f.days)+'</b></div>':''})()+cycleLine(m,st)+(m.notes?'<div style="margin-top:6px;font-size:13.5px;white-space:pre-wrap">'+esc(m.notes)+'</div>':'')
+  return '<div class="card"'+(m.paused||(m.end&&m.end<t)?' style="opacity:.6"':'')+'><button class="tapinfo" onclick="medSheet(\''+m.id+'\')"><div style="font-weight:700;font-size:16px">'+esc(m.name)+(m.mine?'<span class="tagp">Added by you</span>':'')+(m.phase?'<span class="tagp">'+esc(m.phase)+'</span>':'')+(st?'<span class="tagp '+(m.start>t?'w':'')+'">'+st+'</span>':'')+'</div><div class="muted" style="margin-top:3px">'+esc([doseTxt(m),m.form].filter(Boolean).join(' · '))+'</div><div class="muted">'+freqText(m)+' · '+m.times.map(fmtTime).join(', ')+'</div>'+(isInj(m)&&m.pharm?'<div>Pharmacy: <b>'+esc(m.pharm+(m.brand?' ('+m.brand+')':''))+'</b></div>'+(mix(m.parts,m.str,m.unit0)?'<div>Strength: <b>'+esc(mix(m.parts,m.str,m.unit0))+'</b></div>':'')+(bottleT(m)?'<div class="muted">Bottle: '+esc(bottleT(m))+'</div>':''):'')+(st&&!(m.start>t)?'':'<div class="look" style="margin-top:4px">'+(isInj(m)?'Show how much to draw':'Details')+'</div>')+'</button>'+(m.end&&!st?'<div class="muted">Through '+fmtDate(m.end)+'</div>':'')+(!st&&m.sites?'<div class="muted">Rotating sites · next: '+nextSite(m)+'</div>':'')+(function(){var f=st&&st.indexOf('Starts')!==0?null:fullBottle(m);return f?'<div class="muted">A full bottle'+(m.bottleMl?' ('+num(m.bottleMl)+' mL)':m.kind==='supplement'?' ('+esc(uTxt(num(m.bottleAmt),m.unit0))+')':'')+' is <b>'+f.n+(f.n===1?' dose':' doses')+', '+lastsTxt(f.days)+'</b></div>':''})()+cycleLine(m,st)+(m.notes?'<div style="margin-top:6px;font-size:13.5px;white-space:pre-wrap">'+esc(m.notes)+'</div>':'')
     +(m.paused||(m.end&&m.end<t)?'':(function(){var x=supplyInfo(m.name),c=cycleLast(m.cycles);return (x?'<div class="muted" style="margin-top:4px"><b'+(x.out&&x.days<=10?' style="color:#B42323"':'')+'>'+esc(supplyTxt(x))+'</b></div>':'')+(bottleOf(m.name)?'<div class="muted">Bottle from '+fmtDate(bottleOf(m.name).given_on)+' · discard after '+fmtDate(bottleEnd(m.name).discard)+'<br><b>Get the next one filled by '+fmtDate(bottleEnd(m.name).by)+'</b></div>':'')+'<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="pill" data-n="'+esc(m.name)+'" onclick="supplySheet(this.dataset.n)">'+(x?'Update supply':'Track supply')+'</button>'+(m.canCycle?'<button class="pill" onclick="cycleSheet(\''+m.id+'\')">'+(c&&c.on?'Change cycle':'Set on/off cycle')+'</button>':'')+'</div>'})())+(m.mine?'<div style="display:flex;gap:8px;margin-top:8px"><button class="pill" onclick="itemSheet(\''+m.id+'\')">Edit</button><button class="pill undo" onclick="itemRemove(\''+m.id+'\')">Remove</button></div>':'')+'</div>';
 }
 var RL={new:['Sent','w'],reviewing:['Being reviewed','w'],approved:['Approved','g'],ready:['Ready for pickup','g'],declined:['Not approved','r'],done:['Completed',''],cancelled:['Cancelled','']};
@@ -686,7 +688,7 @@ function medSheet(id,date,time){
     $('y-ask').style.display=ml?'':'none';
     if(two){$('y-bot').innerHTML='<label>Which pharmacy is on your bottle label?</label><div class="chipr">'+[['new',(m.pharm||'New bottle')+(m.pharm.toLowerCase()===(v.pharmacy||'').toLowerCase()&&m.str?' '+strT(m.str,m.unit0):'')],['old',(v.pharmacy||'Older bottle')+(m.pharm.toLowerCase()===(v.pharmacy||'').toLowerCase()&&v.strength?' '+strT(v.strength,v.unit):'')],['other','Something else']].map(function(b){return '<button data-b="'+b[0]+'"'+(bot===b[0]?' class="on"':'')+'>'+esc(b[1])+'</button>'}).join('')+'</div>';
       [].forEach.call($('y-bot').querySelectorAll('[data-b]'),function(b){b.onclick=function(){bot=b.dataset.b;draw()}})}
-    else $('y-bot').innerHTML='<div class="syrwarn">'+(m.pharm?'This amount is only for the bottle from <b>'+esc(m.pharm)+(mix(m.parts,m.str,m.unit0)?', '+esc(mix(m.parts,m.str,m.unit0)):'')+'</b>. If your label shows a different pharmacy or strength, do not draw. Call 631-675-0516.':'<b>Check your bottle label.</b> If the pharmacy or strength is different from your last bottle, call 631-675-0516 before you draw.')+'</div>';
+    else $('y-bot').innerHTML='<div class="syrwarn">'+(m.pharm?'This amount is only for the bottle from <b>'+esc(m.pharm+(m.brand?' ('+m.brand+')':''))+(mix(m.parts,m.str,m.unit0)?', '+esc(mix(m.parts,m.str,m.unit0)):'')+'</b>. If your label shows a different pharmacy or strength, do not draw. Call 631-675-0516.':'<b>Check your bottle label.</b> If the pharmacy or strength is different from your last bottle, call 631-675-0516 before you draw.')+'</div>';
     if(!ml)$('y-dose').innerHTML=bot==='new'?$('y-dose').innerHTML:'';
     if(!bot)o='<p class="muted" style="margin-top:12px">Look at your bottle, then tap the pharmacy. The amount to draw is not the same for each one.</p>';
     else if(bot==='other'||(bot==='old'&&!ml))o='<div class="syrwarn"><b>Do not draw from this bottle yet.</b> We do not have the right amount for it. Call or text 631-675-0516.</div>';
@@ -1163,6 +1165,15 @@ async function boot(){
 var lastLoad=Date.now();
 document.addEventListener('visibilitychange',async function(){if(document.visibilityState!=='visible')return;if(PAUSED){if(!$('sheet').classList.contains('on'))boot();return}if(!PT||Date.now()-lastLoad<60000)return;lastLoad=Date.now();if(await checkAccess()===false){pausedGate();return}if(await load()&&PT)render()});
 boot();
+
+/* an open tab keeps running old code; say so when a newer version is up */
+(function(){
+  var me=(document.querySelector('meta[name="build"]')||{}).content,busy=false,last=0;if(!me)return;
+  async function check(){if(busy||document.hidden||Date.now()-last<60000||document.getElementById("newVer"))return;busy=true;last=Date.now();
+    try{var t=await (await fetch(location.pathname,{cache:"reload"})).text(),m=/<meta name="build" content="(\d+)"/.exec(t);
+      if(m&&+m[1]>+me){var b=document.createElement("button");b.id="newVer";b.textContent="A new version is ready. Tap to refresh";b.onclick=function(){location.reload()};document.body.appendChild(b)}}catch(e){}busy=false}
+  setTimeout(check,4000);setInterval(check,300000);document.addEventListener("visibilitychange",check);window.__verCheck=function(){last=0;return check()};
+})();
 </script>
 </body>
 </html>

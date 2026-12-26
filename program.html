@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="build" content="20261226050759">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -160,6 +161,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
 .cntrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.cntrow:last-child{border:none}.cntrow label{margin:0;text-transform:none;letter-spacing:0;font-size:15px;font-weight:600;color:inherit}.cntrow input{width:92px;margin:0;text-align:center}
 .cntrow input{border:1px solid var(--line);border-radius:8px;padding:8px}
 .prow{display:grid;grid-template-columns:1fr 92px 82px 34px;gap:8px;align-items:center;margin-bottom:8px}.prow input{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px}
+#newVer{position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:200;background:#EF4040;color:#fff;border:0;border-radius:999px;padding:11px 18px;font-weight:700;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.35);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -550,9 +552,16 @@ function same(a,b){return (a||"").trim().toLowerCase()===(b||"").trim().toLowerC
 function medId(n){return (n||"").toLowerCase().replace(/[^a-z0-9+]/g,"").replace(/\+(?=.)/g,"")}
 function sameMed(a,b){return !!medId(a)&&medId(a)===medId(b)}
 function prodsFor(name){return A.prods.filter(function(x){return sameMed(x.medication,name)})}
-function prodName(x){return x.medication+" "+x.pharmacy}
+function prodName(x){return [x.medication,x.brand,x.pharmacy].filter(Boolean).join(" ")}
+function pharmBrand(x){return x.pharmacy?x.pharmacy+(x.brand?" ("+x.brand+")":""):""}
+/* "BPC-157 / TB-500 Wolverine" is a known medication plus a product name */
+function splitBrand(n){
+  n=(n||"").trim();var known=MEDS.concat(A.refs.map(function(r){return r.name}),A.prods.map(function(x){return x.medication}));if(known.some(function(k){return sameMed(k,n)}))return null;
+  var best=null;known.forEach(function(k){if(k.length>3&&n.toLowerCase().indexOf(k.toLowerCase()+" ")===0&&(!best||k.length>best.length))best=k});if(!best)return null;
+  var rest=n.slice(best.length).trim();return /^[A-Za-z][A-Za-z0-9 '\-]{1,38}$/.test(rest)?{med:best,brand:rest}:null;
+}
 /* a typed or picked name that already includes the pharmacy */
-function prodByName(n){return A.prods.filter(function(x){return medId(prodName(x))===medId(n)})}
+function prodByName(n){var k=medId(n);return k?A.prods.filter(function(x){return [prodName(x),x.medication+" "+x.pharmacy].concat(x.brand?[x.medication+" "+x.brand,x.brand,x.brand+" "+x.pharmacy]:[]).some(function(z){return medId(z)===k})}):[]}
 function pharmNames(){return A.pharms.map(function(x){return x.name}).concat(A.prods.map(function(x){return x.pharmacy})).filter(function(n,i,a){return a.findIndex(function(z){return same(z,n)})===i}).sort()}
 /* pharmacy dropdown, with "Add a pharmacy" as the last choice */
 function phSel(id,val){val=(val||"").trim();var n=pharmNames(),k=n.filter(function(x){return same(x,val)})[0];if(val&&!k){n.push(val);k=val}
@@ -576,7 +585,7 @@ function drawWait(p){return !!(p.active&&p.draw_changed_at&&!p.draw_ack_at)}
 function pharmLine(x){
   if(!/injection/i.test(x.route||""))return "";
   var v=x.prev_supply;
-  return '<div class="i">Pharmacy: '+(x.pharmacy?'<b>'+esc([x.pharmacy,hasParts(x.parts)?perTxt(x.parts):strTxt(x)].filter(Boolean).join(", "))+'</b>':'<span class="pill amber">Not set</span>')+'</div>'+
+  return '<div class="i">Pharmacy: '+(x.pharmacy?'<b>'+esc([pharmBrand(x),hasParts(x.parts)?perTxt(x.parts):strTxt(x)].filter(Boolean).join(", "))+'</b>':'<span class="pill amber">Not set</span>')+'</div>'+
     (x.draw_changed_at?'<div class="i">'+(drawWait(x)?'<span class="pill red">Patient has not confirmed the new draw amount</span>':'<span class="pill good">Patient confirmed the change '+fmtAgo(x.draw_ack_at)+'</span>')+(v?' <span class="muted">Before: '+esc([v.pharmacy,v.vol?+v.vol+" mL":v.days?"doses by day":""].filter(Boolean).join(", "))+'</span>':"")+'</div>':"");
 }
 function renderPharm(){
@@ -587,7 +596,7 @@ function renderPharm(){
   A.prods.forEach(function(x){(by[x.medication]=by[x.medication]||[]).push(x)});
   $("main").innerHTML='<div class="card"><div class="row"><h2 class="grow" style="margin:0">Pharmacies and strengths</h2><button class="btn sm" id="phAdd">+ Add strength</button></div><p class="muted small" style="margin-bottom:0">The same medication can be stronger or weaker from another pharmacy, so the amount to draw changes. Copy the strength from the label. Changes here do not change any patient: open each patient to update their draw amount.</p></div><div class="card"><h2>Our pharmacies</h2><div class="list">'+A.pharms.map(function(x){var n=all.filter(function(r){return same(r[1].pharmacy,x.name)}).length;return '<div class="item"><div class="grow"><div class="t">'+esc(x.name)+'</div><div class="s">'+n+(n===1?" patient medication":" patient medications")+'</div></div><button class="btn ghost sm" data-pnx="'+x.id+'">Remove</button></div>'}).join("")+'</div><div class="row" style="margin-top:10px"><input class="search grow" id="pnNew" maxlength="60" placeholder="Add another pharmacy" aria-label="Pharmacy name"><button class="btn sm" id="pnGo">Add</button></div></div>'+
     list("Waiting for the patient to confirm","Their draw amount changed and they have not confirmed it in the app. Consider calling.",wait)+list("Still set to a pharmacy you no longer use","Check which bottle they have, then update the pharmacy and draw amount.",old)+list("No pharmacy set","Add the pharmacy so the patient can match it to their bottle.",none)+
-    Object.keys(by).sort().map(function(m){return '<div class="card"><h2>'+esc(m)+'</h2>'+by[m].map(function(x){var n=all.filter(function(r){return sameMed(r[1].medication,m)&&same(r[1].pharmacy,x.pharmacy)}).length;return '<div class="proto '+(x.is_current?"":"off")+'"><div class="h"><span class="t">'+esc(x.pharmacy)+'</span><span class="pill '+(x.is_current?"good":"slate")+'">'+(x.is_current?"Using now":"Not using now")+'</span>'+(x.strength?'<span class="pill slate">'+esc(strTxt(x))+'</span>':'<span class="pill red">Strength missing</span>')+(bottleSize(x)?'<span class="pill slate">'+esc(bottleSize(x))+'</span>':"")+(x.usual_ml?'<span class="pill slate">Usual draw '+n3(x.usual_ml)+' mL</span>':"")+'<span class="right"></span><button class="btn ghost sm" data-ph="'+x.id+'">Edit</button></div>'+(hasParts(x.parts)&&x.parts.length>1?'<div class="i"><b>'+esc(perTxt(x.parts))+'</b></div>':"")+(x.note?'<div class="i">'+esc(x.note)+'</div>':"")+'<div class="i">'+n+(n===1?" patient":" patients")+'</div></div>'}).join("")+'</div>'}).join("");
+    Object.keys(by).sort().map(function(m){return '<div class="card"><h2>'+esc(m)+'</h2>'+by[m].map(function(x){var n=all.filter(function(r){return sameMed(r[1].medication,m)&&same(r[1].pharmacy,x.pharmacy)}).length;return '<div class="proto '+(x.is_current?"":"off")+'"><div class="h"><span class="t">'+esc(pharmBrand(x))+'</span><span class="pill '+(x.is_current?"good":"slate")+'">'+(x.is_current?"Using now":"Not using now")+'</span>'+(x.strength?'<span class="pill slate">'+esc(strTxt(x))+'</span>':'<span class="pill red">Strength missing</span>')+(bottleSize(x)?'<span class="pill slate">'+esc(bottleSize(x))+'</span>':"")+(x.usual_ml?'<span class="pill slate">Usual draw '+n3(x.usual_ml)+' mL</span>':"")+'<span class="right"></span><button class="btn ghost sm" data-ph="'+x.id+'">Edit</button></div>'+(hasParts(x.parts)&&x.parts.length>1?'<div class="i"><b>'+esc(perTxt(x.parts))+'</b></div>':"")+(x.note?'<div class="i">'+esc(x.note)+'</div>':"")+'<div class="i">'+n+(n===1?" patient":" patients")+'</div></div>'}).join("")+'</div>'}).join("");
   $("phAdd").onclick=function(){pharmSheet(null)};
   $("pnGo").onclick=async function(){var n=$("pnNew").value.trim();if(!n)return;this.disabled=true;var r=await sb.from("program_pharmacies").insert({name:n});if(r.error){this.disabled=false;toast(r.error.code==="23505"?"That pharmacy is already listed":r.error.message);return}await loadAdmin();render();toast("Pharmacy added")};
   [].forEach.call($("main").querySelectorAll("[data-pnx]"),function(b){b.onclick=async function(){var x=A.pharms.filter(function(q){return q.id===b.dataset.pnx})[0];if(!await confirmDlg("Remove "+x.name+" from the list? Patients and strengths already using it stay as they are.","Remove"))return;var r=await sb.from("program_pharmacies").delete().eq("id",x.id);if(r.error){toast(r.error.message);return}await loadAdmin();render()}});
@@ -596,7 +605,7 @@ function renderPharm(){
 }
 function pharmSheet(x){
   var v=x||{medication:"",pharmacy:"",strength:"",unit:"mg",is_current:true,note:""};
-  openSheet('<h2>'+(x?"Edit":"Add")+' pharmacy strength</h2><div class="field"><label for="pM">Medication</label><input id="pM" list="pMl" maxlength="80" value="'+esc(v.medication)+'"><datalist id="pMl">'+MEDS.concat(A.refs.filter(function(r){return r.kind!=="supplement"}).map(function(r){return r.name})).filter(function(n,i,a){return a.indexOf(n)===i}).map(function(n){return '<option value="'+esc(n)+'">'}).join("")+'</datalist></div><div class="field"><label for="pP">Pharmacy</label>'+phSel("pP",v.pharmacy)+'</div><div class="botbox"><b>What is in the bottle</b><p class="small muted" style="margin:4px 0 8px">Copy it from the label. For a blend, enter each substance. Fill in the bottle amounts and the mL, or type the amount per mL.</p><div id="pRows"></div><button type="button" class="btn ghost sm" id="pMore">+ Another substance</button><div class="grid2" style="margin-top:10px"><div class="field"><label for="pML">Liquid in the bottle (mL)</label><input id="pML" type="number" step="any" min="0" inputmode="decimal" value="'+esc(v.bottle_ml==null?"":v.bottle_ml)+'"></div><div class="field"><label for="pU">Unit</label><select id="pU">'+["mg","mcg","IU"].map(function(u){return '<option'+(u===v.unit?" selected":"")+'>'+u+'</option>'}).join("")+'</select></div></div><div id="pOut" aria-live="polite"></div></div><div class="field"><label for="pV">Usual draw per shot, mL (optional)</label><input id="pV" type="number" step="any" min="0" inputmode="decimal" value="'+esc(v.usual_ml==null?"":v.usual_ml)+'"><p class="small muted" id="pVo" style="margin:6px 0 0"></p></div><div class="field"><label for="pC">Are you using this pharmacy now?</label><select id="pC"><option value="1">Yes</option><option value="0"'+(v.is_current?"":" selected")+'>No, older bottles only</option></select></div><div class="field"><label for="pN">Staff note (optional)</label><input id="pN" maxlength="300" value="'+esc(v.note||"")+'"></div><div class="row"><button class="btn" id="pGo">Save</button><button class="btn ghost" id="pNo">Cancel</button>'+(x?'<button class="btn danger right" id="pDel">Delete</button>':"")+'</div>');
+  openSheet('<h2>'+(x?"Edit":"Add")+' pharmacy strength</h2><div class="field"><label for="pM">Medication</label><input id="pM" list="pMl" maxlength="80" value="'+esc(v.medication)+'"><datalist id="pMl">'+MEDS.concat(A.refs.filter(function(r){return r.kind!=="supplement"}).map(function(r){return r.name})).filter(function(n,i,a){return a.indexOf(n)===i}).map(function(n){return '<option value="'+esc(n)+'">'}).join("")+'</datalist></div><div class="field"><label for="pB">Product name (optional)</label><input id="pB" maxlength="40" value="'+esc(v.brand||"")+'" placeholder="e.g. Wolverine"><p class="small muted" style="margin:6px 0 0">Put names like Wolverine here, not in the medication box, so the app knows both bottles are the same medication.</p></div><div class="field"><label for="pP">Pharmacy</label>'+phSel("pP",v.pharmacy)+'</div><div class="botbox"><b>What is in the bottle</b><p class="small muted" style="margin:4px 0 8px">Copy it from the label. For a blend, enter each substance. Fill in the bottle amounts and the mL, or type the amount per mL.</p><div id="pRows"></div><button type="button" class="btn ghost sm" id="pMore">+ Another substance</button><div class="grid2" style="margin-top:10px"><div class="field"><label for="pML">Liquid in the bottle (mL)</label><input id="pML" type="number" step="any" min="0" inputmode="decimal" value="'+esc(v.bottle_ml==null?"":v.bottle_ml)+'"></div><div class="field"><label for="pU">Unit</label><select id="pU">'+["mg","mcg","IU"].map(function(u){return '<option'+(u===v.unit?" selected":"")+'>'+u+'</option>'}).join("")+'</select></div></div><div id="pOut" aria-live="polite"></div></div><div class="field"><label for="pV">Usual draw per shot, mL (optional)</label><input id="pV" type="number" step="any" min="0" inputmode="decimal" value="'+esc(v.usual_ml==null?"":v.usual_ml)+'"><p class="small muted" id="pVo" style="margin:6px 0 0"></p></div><div class="field"><label for="pC">Are you using this pharmacy now?</label><select id="pC"><option value="1">Yes</option><option value="0"'+(v.is_current?"":" selected")+'>No, older bottles only</option></select></div><div class="field"><label for="pN">Staff note (optional)</label><input id="pN" maxlength="300" value="'+esc(v.note||"")+'"></div><div class="row"><button class="btn" id="pGo">Save</button><button class="btn ghost" id="pNo">Cancel</button>'+(x?'<button class="btn danger right" id="pDel">Delete</button>':"")+'</div>');
   $("pNo").onclick=closeSheet;phWire("pP");
   var rows=(v.parts||[]).map(function(p){return {n:p.n,mg:p.mg||"",per:p.per||""}}),auto=!rows.length;if(auto)rows=(splitMed(v.medication).length?splitMed(v.medication):[""]).map(function(n){return {n:n,mg:"",per:""}});if(auto&&rows.length===1&&v.strength)rows[0].per=v.strength;
   function mL(){return +$("pML").value>0?+$("pML").value:0}
@@ -618,8 +627,8 @@ function pharmSheet(x){
   drawRows();echo();
   $("pML").oninput=function(){if(mL())rows.forEach(function(r){if(+r.mg)r.per=n3(r.mg/mL())});echo()};$("pU").onchange=function(){echo()};$("pV").oninput=function(){echo()};
   $("pMore").onclick=function(){rows.push({n:"",mg:"",per:""});auto=false;drawRows();echo()};
-  $("pM").addEventListener("change",function(){if(!auto)return;var z=splitMed(this.value);if(z.length)rows=z.map(function(n,i){return Object.assign({mg:"",per:""},rows[i]||{},{n:n})});drawRows();echo()});
-  $("pGo").onclick=async function(){var d={medication:$("pM").value.trim(),pharmacy:$("pP").value.trim(),unit:$("pU").value,is_current:$("pC").value==="1",note:$("pN").value.trim()||null,updated_at:new Date().toISOString()};if(!d.medication||!d.pharmacy){toast("Enter the medication and pharmacy");return}
+  $("pM").addEventListener("change",function(){var q=splitBrand(this.value);if(q){this.value=q.med;if(!$("pB").value)$("pB").value=q.brand;toast("Moved "+q.brand+" to the product name")}if(!auto)return;var z=splitMed(this.value);if(z.length)rows=z.map(function(n,i){return Object.assign({mg:"",per:""},rows[i]||{},{n:n})});drawRows();echo()});
+  $("pGo").onclick=async function(){var d={medication:$("pM").value.trim(),brand:$("pB").value.trim()||null,pharmacy:$("pP").value.trim(),unit:$("pU").value,is_current:$("pC").value==="1",note:$("pN").value.trim()||null,updated_at:new Date().toISOString()};if(!d.medication||!d.pharmacy){toast("Enter the medication and pharmacy");return}
     if(!echo()){toast("The amounts do not match. Check the label.");return}
     var a=parts();if(a.length&&a.length<rows.filter(function(r){return r.n.trim()||r.mg||r.per}).length){toast("Enter the amount per mL for every substance");return}
     d.usual_ml=+$("pV").value>0?+$("pV").value:null;d.parts=a.length?a:null;d.strength=a.length?Math.round(partSum(a)*10000)/10000:null;d.bottle_ml=mL()||(a.length&&a[0].mg?Math.round(a[0].mg/a[0].per*1000)/1000:null);
@@ -1043,15 +1052,15 @@ function editProto(x,pid,isCopy,bought){
     if(per()){d.weekdays.forEach(function(k){var x=dd[k]||{};d.day_doses[k]={amt:x.amt>0?x.amt:null,ml:x.ml>0?x.ml:null}});d.dose_amount=null;d.volume_ml=null}
     var sv=/injection/i.test(d.route)&&$("eSyr").value?$("eSyr").value.split("|"):null;d.syringe_max=sv?+sv[0]:null;d.syringe_unit=sv?sv[1]:null;d.needle=/injection/i.test(d.route)?$("eNdl").value.trim()||null:null;
     d.pharmacy=/injection/i.test(d.route)?$("ePhm").value.trim()||null:null;
-    d.parts=d.pharmacy&&typeof liveParts==="function"?liveParts():null;
+    d.parts=d.pharmacy?liveParts():null;d.brand=d.pharmacy?brand:null;
     d.kind=kind;d.time_doses={};
-    if(kind==="supplement"){var c=countRead("eC",v.kind==="supplement"?(timeCounts(v.time_doses)||(v.times||[]).reduce(function(o,t){if(v.dose_amount)o[t]=+v.dose_amount;return o},{})):null);Object.assign(d,{route:"Oral",syringe_max:null,syringe_unit:null,needle:null,pharmacy:null,parts:null,volume_ml:null,strength:null,bottle_ml:null,bottle_amount:+$("eSB").value>0?+$("eSB").value:null,dose_amount:c?c.amt:null,times:c?c.times:[],time_doses:c?c.map:{}})}
+    if(kind==="supplement"){var c=countRead("eC",v.kind==="supplement"?(timeCounts(v.time_doses)||(v.times||[]).reduce(function(o,t){if(v.dose_amount)o[t]=+v.dose_amount;return o},{})):null);Object.assign(d,{route:"Oral",syringe_max:null,syringe_unit:null,needle:null,pharmacy:null,parts:null,brand:null,volume_ml:null,strength:null,bottle_ml:null,bottle_amount:+$("eSB").value>0?+$("eSB").value:null,dose_amount:c?c.amt:null,times:c?c.times:[],time_doses:c?c.map:{}})}
     return d}
-  var parts=v.parts||null;
+  var parts=v.parts||null,brand=v.brand||null;
   function liveParts(){return hasParts(parts)&&Math.abs(partSum(parts)-str())<0.002?parts:null}   // a strength typed by hand no longer describes that bottle
   /* one bottle on file: fill its strength and size. The ordered dose is held and the draw amount follows. */
   function pickProd(x){
-    $("ePhm").setPharm(x.pharmacy);
+    $("ePhm").setPharm(x.pharmacy);brand=x.brand||null;
     parts=hasParts(x.parts)?x.parts.map(function(p){return {n:p.n,per:p.per,u:p.u}}):null;
     if($("eAmt").value===""&&$("eVol").value===""&&!per())$("eUnit").value=x.unit;
     if(x.strength&&(x.unit===$("eUnit").value||$("eUnit").value==="mL")){$("eStr").value=+x.strength;useStr(+x.strength,true)}else $("eStr").value="";
@@ -1067,20 +1076,21 @@ function editProto(x,pid,isCopy,bought){
   if($("eRdy"))$("eRdy").onchange=function(){var id=this.value,x=A.prods.filter(function(q){return q.id===id})[0];if(x)pickReady(x)};
   $("eMed").addEventListener("change",function(){if(kind==="supplement")return;
     var x=prodByName(this.value);if(x.length===1&&x[0].strength){pickReady(x[0]);return}
+    if(x.length>1&&x[0].strength){this.value=x[0].medication;drawBottle();return}
     var ph=$("ePhm").value,hit=ph?prodsFor(this.value).filter(function(q){return same(q.pharmacy,ph)&&q.strength}):[];   // pharmacy was chosen first
-    if(hit.length===1&&!str())pickProd(hit[0]);else drawBottle()});
+    if(hit.length===1&&!str())pickReady(hit[0]);else drawBottle()});
   phWire("ePhm",function(n){
     var hit=prodsFor($("eMed").value).filter(function(x){return same(x.pharmacy,n)});
-    if(hit.length===1){pickProd(hit[0]);return}
-    parts=null;$("eStr").value="";$("eBM").value="";$("eBA").value="";drawBottle()});   // never carry one pharmacy's strength over to another
+    if(hit.length===1){pickReady(hit[0]);return}
+    parts=null;brand=null;$("eStr").value="";$("eBM").value="";$("eBA").value="";drawBottle()});   // never carry one pharmacy's strength over to another
   function drawPharm(inj){
     $("ePhW").classList.toggle("hidden",!inj);if(!inj)return;
     var ps=prodsFor($("eMed").value),ph=$("ePhm").value,sig=JSON.stringify([ps.map(function(x){return x.id}),ph,str()]);
     if($("ePhC").dataset.sig!==sig){$("ePhC").dataset.sig=sig;
-      $("ePhC").innerHTML=ps.map(function(x){return '<button type="button" class="chip sm '+(same(x.pharmacy,ph)&&(!x.strength||+x.strength===str())?"on":"")+'" data-pp="'+x.id+'">'+esc([x.pharmacy,bottleSize(x),strTxt(x)].filter(Boolean).join(", "))+(x.is_current?"":" (old)")+'</button>'}).join("");
-      [].forEach.call($("ePhC").children,function(b){b.onclick=function(){pickProd(ps.filter(function(q){return q.id===b.dataset.pp})[0])}})}
+      $("ePhC").innerHTML=ps.map(function(x){return '<button type="button" class="chip sm '+(same(x.pharmacy,ph)&&(!x.strength||+x.strength===str())?"on":"")+'" data-pp="'+x.id+'">'+esc([pharmBrand(x),bottleSize(x),strTxt(x)].filter(Boolean).join(", "))+(x.is_current?"":" (old)")+'</button>'}).join("");
+      [].forEach.call($("ePhC").children,function(b){b.onclick=function(){pickReady(ps.filter(function(q){return q.id===b.dataset.pp})[0])}})}
     var hit=ps.filter(function(x){return same(x.pharmacy,ph)}),o="",wasP=!isNew&&v.pharmacy;
-    if(!ph.trim())o='<div class="err">Enter the pharmacy. The amount to draw can be different at each one.</div>';
+    if(!ph.trim())o=ps.length?'<div class="err"><b>Tap the bottle above that matches the label.</b> The amount to draw is different at each pharmacy.</div>':'<div class="err">Enter the pharmacy. The amount to draw can be different at each one.</div>';
     else if(hit.length&&!hit.some(function(x){return x.is_current}))o='<div class="err">You marked this pharmacy as not used now. Only keep it if the patient still has that bottle.</div>';
     if(ph.trim()&&!str()&&hit.length>1)o+='<div class="err"><b>'+esc(ph)+' has more than one bottle on file.</b> Tap the one above that matches the label.</div>';
     else if(ph.trim()&&!str())o+='<div class="err"><b>No strength entered, so the app cannot work out the mL.</b> Read the label on the '+esc(ph)+' bottle and check the draw amount yourself.</div>';
@@ -1210,6 +1220,15 @@ async function renderStaff(){
 setInterval(async function(){if((role==="admin"||role==="staff")&&(curTab==="board"||curTab==="requests"||curTab==="testosterone")&&!document.hidden&&!$("sheetBg").classList.contains("on")){await loadAdmin();if((curTab==="board"||curTab==="requests"||curTab==="testosterone")&&!$("sheetBg").classList.contains("on"))render()}},60000);
 window.addEventListener("hashchange",function(){var t=location.hash.replace("#","");if(t&&t!==curTab&&role){curTab=t;render()}});
 boot();
+
+/* an open tab keeps running old code; say so when a newer version is up */
+(function(){
+  var me=(document.querySelector('meta[name="build"]')||{}).content,busy=false,last=0;if(!me)return;
+  async function check(){if(busy||document.hidden||Date.now()-last<60000||document.getElementById("newVer"))return;busy=true;last=Date.now();
+    try{var t=await (await fetch(location.pathname,{cache:"reload"})).text(),m=/<meta name="build" content="(\d+)"/.exec(t);
+      if(m&&+m[1]>+me){var b=document.createElement("button");b.id="newVer";b.textContent="A new version is ready. Tap to refresh";b.onclick=function(){location.reload()};document.body.appendChild(b)}}catch(e){}busy=false}
+  setTimeout(check,4000);setInterval(check,300000);document.addEventListener("visibilitychange",check);window.__verCheck=function(){last=0;return check()};
+})();
 </script>
 </body>
 </html>
