@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261226062732">
+<meta name="build" content="20261226204825">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -164,6 +164,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
 #newVer{position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:200;background:#EF4040;color:#fff;border:0;border-radius:999px;padding:11px 18px;font-weight:700;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.35);white-space:nowrap}
 details.itm>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}details.itm>summary::-webkit-details-marker{display:none}details.itm>summary::after{content:"+";font-size:20px;font-weight:600;color:#6B7280;width:16px;text-align:center}details.itm[open]>summary::after{content:"-"}details.itm summary .t{font-weight:700;font-size:16px}details.itm summary .s{font-size:13px;color:#6B7280;margin-top:2px}details.itm{padding-top:14px;padding-bottom:14px}.pname{font-weight:700;font-size:15px;margin:2px 0 4px}.lnk{background:none;border:0;padding:0;color:#B42323;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .lnk.nm{color:#15181D;font-size:15px;font-weight:700;text-align:left;text-decoration:underline;text-decoration-color:#C4CAD2;text-underline-offset:3px}
+tr.away td{background:#FDECEC}tr.away .pill.red{background:#B42323;color:#fff}
 </style>
 </head>
 <body>
@@ -364,7 +365,7 @@ function setTabs(list){$("tabs").innerHTML=list.map(function(t){return '<button 
 /* ====================================================================
    ADMIN
 ==================================================================== */
-var A={ct:{},tr:{},prods:[],pharms:[],acc:{},labs:{},labRows:[],follow:{},scans:[],reqs:[],refs:[],reqAll:false,clinic:{},dismissed:{},patients:[],byId:{},pmap:{},lmap:{},smap:{},bmap:{},opens:{},detail:null,seq:0,loaded:false,shown:200,filter:"all",q:"",openId:null};
+var A={ord:{},ct:{},tr:{},prods:[],pharms:[],acc:{},labs:{},labRows:[],follow:{},scans:[],reqs:[],refs:[],reqAll:false,clinic:{},dismissed:{},patients:[],byId:{},pmap:{},lmap:{},smap:{},bmap:{},opens:{},detail:null,seq:0,loaded:false,shown:200,filter:"all",q:"",openId:null};
 async function pageAll(q){var out=[],n=0;for(;;){var r=await q().range(n,n+999);if(r.error)return r;out=out.concat(r.data||[]);if((r.data||[]).length<1000)return {data:out};n+=1000}}
 /* one key per medication, whatever it is called: "TRT" and "Testosterone", "Tirzepatide 5mg" and "Tirzepatide" */
 function medKey(n){
@@ -390,7 +391,7 @@ function visitTxt(c){return c&&c.last_visit_date?fmtDate(c.last_visit_date)+(c.l
 function payTxt(c){return c&&c.last_payment_date?money(c.last_payment_amount)+'<div class="small muted">'+fmtDate(c.last_payment_date)+'</div>':dash()}
 function medTxt(c){var m=c&&(c.meds||[])[0];return m?esc(m.name)+(m.qty>1?" x"+m.qty:"")+'<div class="small muted">'+fmtDate(m.date)+'</div>':dash()}
 /* ---------- pharmacy-filled bottles and the monthly visit ---------- */
-var VISIT_DAYS=30,DISCARD_DAYS=28,ARRIVE_DAYS=7;   // a new bottle takes about a week to arrive
+var VISIT_DAYS=30,DISCARD_DAYS=28,ARRIVE_DAYS=7,ABSENT_DAYS=50;   // a new bottle takes about a week to arrive
 function isTrt(n){return medKey(n)==="testosterone"}
 /* how long a bottle lasts at the current dose, and when it must be thrown out */
 /* a bottle is done at the earlier of: so many days after opening, or EXPIRE_DAYS after it was issued */
@@ -411,6 +412,7 @@ function bottleLasts(p){
 function bottleLine(p){var c=bottleLasts(p);return c?'<div class="i">Bottle: '+[p.bottle_ml?+p.bottle_ml+" mL":"",p.bottle_amount?esc(uTxt(+p.bottle_amount,p.dose_unit)):""].filter(Boolean).join(" / ")+' · <b>'+c.doses+(c.doses===1?" dose":" doses")+', lasts '+lastsTxt(c.days)+'</b></div>':""}
 function lastsTxt(days){return days==null?"over 2 years":days<14?days+" days":"about "+(Math.round(days/7*2)/2)+" weeks"}
 function trtProtos(pid){var t=todayISO();return pProtos(pid).filter(function(p){return p.active&&isTrt(p.medication)&&(!p.end_date||p.end_date>=t)})}
+var ABSENT="Not seen in "+ABSENT_DAYS+"+ days";
 function trtRow(p,c){
   var t=todayISO(),ps=p?trtProtos(p.id):[],b=ps.map(function(x){return A.bmap[p.id+"|"+x.medication]}).filter(Boolean).sort(function(a,z){return a.given_on<z.given_on?1:-1})[0]||null;
   var r={p:p,c:c,ps:ps,b:b,calc:b?bottleCalc(ps.filter(function(x){return x.medication===b.medication}),b.given_on,b.size_ml,b.discard_days,b.filled_on):null,flags:[]};
@@ -418,7 +420,10 @@ function trtRow(p,c){
   var seen=[c&&c.last_visit_date,b&&b.given_on].filter(Boolean).sort().pop()||null;r.seen=seen;r.visitDue=p?followOf(p).visit:seen?addDays(seen,VISIT_DAYS):null;
   if(r.paid&&daysBetween(r.paid,t)>VISIT_DAYS)r.flags.push("Payment due");
   if(r.visitDue&&r.visitDue<t&&!r.next)r.flags.push("Visit overdue");
-  if(r.calc&&r.calc.due>t&&daysBetween(t,r.calc.due)<=ARRIVE_DAYS+3)r.flags.push("Order next bottle");
+  r.away=seen?daysBetween(seen,t):null;r.absent=r.away!=null&&r.away>=ABSENT_DAYS;if(r.absent)r.flags.unshift(ABSENT);
+  /* an order is open until it is marked received or a newer bottle is logged */
+  var o=A.ord[whoOf(p,c)];r.ord=o||null;r.next1=!!(o&&!(b&&b.given_on>o.ordered_on));r.onOrder=r.next1&&!o.received_on;
+  if(r.calc&&r.calc.due>t&&daysBetween(t,r.calc.due)<=ARRIVE_DAYS+3&&!r.absent&&!r.next1)r.flags.push("Order next bottle");
   if(r.calc&&r.calc.due<=t)r.flags.push(r.calc.out&&r.calc.out<=r.calc.discard?"Bottle should be empty":"Discard bottle");
   return r;
 }
@@ -483,17 +488,41 @@ function trtRows(){
 }
 function bottleTxt(r){if(!r.b)return '<span class="muted">None recorded</span>';var k=r.calc;
   return (+r.b.size_ml)+' mL, '+fmtDate(r.b.given_on)+'<div class="small muted">'+(r.b.pharmacy?esc(r.b.pharmacy)+'<br>':"")+(k.known?k.doses+' doses, lasts '+lastsTxt(k.days):'Add the draw volume to see how long it lasts')+'<br>Discard after '+fmtDate(k.discard)+(k.byAge?' ('+EXPIRE_DAYS+' days from issue)':'')+'<br><b>Order by '+fmtDate(addDays(k.due,-ARRIVE_DAYS))+'</b></div>'}
+/* change a dose from the testosterone list and stay on the list */
+async function doseEdit(pid,id){
+  await loadDetail(pid);var x=pProtos(pid).filter(function(q){return q.id===id})[0];if(A.detail!==pid||!x){toast("Could not load this patient. Try again.");return}editProto(x,pid);
+}
+function ordTxt(r){
+  var o=r.ord,t=todayISO(),btn=function(l){return r.stop?"":'<div style="margin-top:4px"><button class="btn ghost sm" data-ord="'+esc(r.who)+'">'+l+'</button></div>'};
+  if(!o)return '<span class="muted">Not yet</span>'+btn("+ Order");
+  var exp=addDays(o.ordered_on,ARRIVE_DAYS),by=o.ordered_by?' by '+esc(o.ordered_by):"";
+  return '<b>'+fmtDate(o.ordered_on)+'</b><div class="small muted">'+(by?by.slice(1)+'<br>':"")+(o.pharmacy?esc(o.pharmacy):"")+'</div>'+(r.onOrder?(exp<t?'<div class="small" style="color:#B42323;font-weight:700">Not here yet, was due '+fmtDate(exp)+'</div>':'<div class="small">Expected '+fmtDate(exp)+'</div>'):'<div class="small" style="color:#1E7A46;font-weight:700">Received'+(o.received_on?' '+fmtDate(o.received_on):"")+'</div>'+(r.next1&&r.b?'<div class="small muted">Log the bottle when it is opened</div>':""))+btn(r.onOrder?"Update":"+ Order");
+}
+function orderSheet(who){
+  var r=trtRows().filter(function(x){return x.who===who})[0];if(!r)return;
+  var t=todayISO(),o=r.onOrder?r.ord:null,ph=o?o.pharmacy:(r.ps.filter(function(x){return x.pharmacy})[0]||{}).pharmacy||(r.b&&r.b.pharmacy)||(r.ord&&r.ord.pharmacy)||"";
+  openSheet('<h2>'+(o?"Testosterone order":"Record a testosterone order")+'</h2><p class="small"><b>'+esc((r.p||r.c).name)+'</b> · Last seen '+(r.seen?fmtDate(r.seen)+', '+r.away+' days ago':'not known')+' · Last paid '+(r.paid?fmtDate(r.paid):'not known')+'</p>'
+    +(!o&&(r.absent||!r.seen)?'<div class="err"><b>'+(r.absent?'Not seen in '+r.away+' days. Do not order until they come in.':'No visit on record. Check before ordering.')+'</b>'+(r.next?'<br>They are booked for '+fmtDate(r.next)+'.':"")+'<label class="row small" style="margin-top:8px;gap:8px;flex-wrap:nowrap"><input type="checkbox" id="oK" style="width:18px;height:18px"> <span>The clinician approved ordering anyway</span></label></div>':"")
+    +'<div class="grid2"><div class="field"><label for="oD">Ordered on</label><input id="oD" type="date" max="'+t+'" value="'+(o?o.ordered_on:t)+'"></div><div class="field"><label for="oB">Ordered by</label><input id="oB" maxlength="60" value="'+esc(o?o.ordered_by||"":"Dave")+'"></div></div><div class="field"><label for="oP">Pharmacy (optional)</label>'+phSel("oP",ph||"")+'</div><div class="field"><label for="oN">Note (optional)</label><input id="oN" maxlength="500" value="'+esc(o&&o.note||"")+'"></div><p class="muted small">This only keeps track of the order. It does not send anything to the pharmacy.</p><div class="row"><button class="btn" id="oGo">'+(o?"Save changes":"Save order")+'</button>'+(o?'<button class="btn ghost" id="oRec">Received today</button><button class="btn danger" id="oDel">Entered by mistake</button>':"")+'<button class="btn ghost" id="oNo">Cancel</button></div>');
+  phWire("oP");$("oNo").onclick=closeSheet;
+  async function done(q,m,b){b.disabled=true;var x=await q;if(x.error){b.disabled=false;toast(x.error.message);return}closeSheet();await loadAdmin();render();toast(m)}
+  $("oGo").onclick=function(){var d=$("oD").value;if(!d||d>t){toast("Check the order date");return}if($("oK")&&!$("oK").checked){toast(r.absent?"They have not been in. Tick the box if the clinician approved it.":"Tick the box to confirm");return}
+    var v={ordered_on:d,ordered_by:$("oB").value.trim()||null,pharmacy:$("oP").value.replace("+add","").trim()||null,note:$("oN").value.trim()||null};
+    done(o?sb.from("program_orders").update(v).eq("id",o.id):sb.from("program_orders").insert(Object.assign({who:who,item:"testosterone"},v)),"Order saved",this)};
+  if(o){$("oRec").onclick=function(){done(sb.from("program_orders").update({received_on:t}).eq("id",o.id),"Marked received",this)};$("oDel").onclick=function(){done(sb.from("program_orders").update({cancelled:true}).eq("id",o.id),"Order removed",this)}}
+}
 function renderTrt(){
-  var rows=trtRows(),f=A.tf||"all",kinds=["Payment due","Visit overdue","Call back","Order next bottle","Discard bottle","Bottle should be empty"],show=f==="stop"?A.trtStop:rows.filter(function(r){return f==="all"||r.flags.indexOf(f)>=0});
-  var h='<div class="stats"><div class="stat '+(f==="all"?"on":"")+'" data-tf="all"><div class="v">'+rows.length+'</div><div class="l">Testosterone patients</div></div>'+kinds.map(function(k){return '<div class="stat amber '+(f===k?"on":"")+'" data-tf="'+k+'"><div class="v">'+rows.filter(function(r){return r.flags.indexOf(k)>=0}).length+'</div><div class="l">'+k+'</div></div>'}).join("")+'<div class="stat '+(f==="stop"?"on":"")+'" data-tf="stop"><div class="v">'+A.trtStop.length+'</div><div class="l">Discontinued</div></div></div>';
-  h+='<div class="card"><h2>'+(f==="stop"?"Discontinued testosterone":"Testosterone")+'</h2><p class="muted small" style="margin-top:0">Payment and a visit are expected every '+VISIT_DAYS+' days. Last paid shows the total paid on the day testosterone was bought, from the POS. Tap a name to add a contact note or mark treatment discontinued.</p>';
+  var rows=trtRows(),f=A.tf||"all",kinds=[ABSENT,"Payment due","Visit overdue","Call back","Order next bottle","On order","Discard bottle","Bottle should be empty"],show=f==="stop"?A.trtStop:rows.filter(function(r){return f==="all"||has(r,f)});function has(r,k){return k==="On order"?r.onOrder:r.flags.indexOf(k)>=0}
+  var h='<div class="stats"><div class="stat '+(f==="all"?"on":"")+'" data-tf="all"><div class="v">'+rows.length+'</div><div class="l">Testosterone patients</div></div>'+kinds.map(function(k){return '<div class="stat '+(k===ABSENT?"red ":k==="On order"?"":"amber ")+(f===k?"on":"")+'" data-tf="'+k+'"><div class="v">'+rows.filter(function(r){return has(r,k)}).length+'</div><div class="l">'+k+'</div></div>'}).join("")+'<div class="stat '+(f==="stop"?"on":"")+'" data-tf="stop"><div class="v">'+A.trtStop.length+'</div><div class="l">Discontinued</div></div></div>';
+  h+='<div class="card"><h2>'+(f==="stop"?"Discontinued testosterone":"Testosterone")+'</h2><p class="muted small" style="margin-top:0">Payment and a visit are expected every '+VISIT_DAYS+' days. Last paid shows the total paid on the day testosterone was bought, from the POS. Tap a name to add a contact note or mark treatment discontinued. Rows in red have not been seen in '+ABSENT_DAYS+' days or more, so do not order for them until they come in.</p>';
   if(!Object.keys(A.clinic).length)h+='<p class="small" style="color:#8A5F00">No POS data yet, so last paid and last visit are blank. Unlock AlphaApp POS in this browser and they fill in within a minute or two.</p>';
   if(!show.length)h+='<div class="empty">Nobody here.</div>';
-  else{h+='<div class="tablewrap"><table><tr><th>Patient</th><th>Needs</th><th>Last contact</th><th>Dose</th><th>Last paid</th><th>Last seen</th><th>Next visit</th><th>Pharmacy bottle</th><th></th></tr>'+show.slice(0,A.shown).map(function(r){
-    return '<tr><td><button class="lnk nm" data-who="'+esc(r.who)+'">'+esc((r.p||r.c).name)+'</button><div class="small muted">'+esc((r.p||r.c).phone||"")+'</div></td><td>'+(r.stop?'<span class="pill slate">Discontinued</span><div class="small muted">'+labDate(r.stop.since)+(r.stop.reason?'<br>'+esc(r.stop.reason):"")+'</div>':r.flags.length?r.flags.map(function(x){return '<div style="margin-bottom:3px"><span class="pill amber">'+x+'</span></div>'}).join(""):'<span class="pill good">OK</span>')+(restarted(r.who)&&!r.stop?'<div class="small muted">Was discontinued, paid again</div>':"")+'</td><td>'+contactTxt(r.who)+'<div style="margin-top:4px"><button class="btn ghost sm" data-who="'+esc(r.who)+'">+ Note</button></div></td><td>'+(r.ps.length?r.ps.map(function(p){return esc(doseText(p))+'<div class="small muted">'+esc(schedText(p).split(" · ")[0])+'</div>'}).join(""):'<span class="pill slate">No schedule</span>')+'</td><td>'+(r.paid?money(r.c.trt_paid_amount)+'<div class="small muted">'+fmtDate(r.paid)+'</div>':dash())+'</td><td>'+(r.seen?fmtDate(r.seen):dash())+'</td><td>'+(r.next?'<span class="pill good">Booked '+fmtDate(r.next)+'</span>':r.visitDue?"Due "+fmtDate(r.visitDue):dash())+'</td><td>'+bottleTxt(r)+'</td><td>'+(r.ps.length?'<button class="btn sm" data-give="'+r.p.id+'">Log pharmacy bottle</button>':r.p?'<button class="btn ghost sm" data-topen="'+r.p.id+'">Set schedule</button>':'<button class="btn ghost sm" data-set="'+esc(r.c.client_id)+'" data-med="'+esc(((r.c.meds||[]).filter(function(m){return isTrt(m.name)})[0]||{name:"Testosterone"}).name)+'">Set schedule</button>')+(r.p&&r.ps.length?' <button class="btn ghost sm" data-topen="'+r.p.id+'">Open</button>':"")+'</td></tr>'}).join("")+'</table></div>'+(show.length>A.shown?'<button class="btn ghost sm" id="tMore" style="margin-top:10px">Show all '+show.length+'</button>':"")}
+  else{h+='<div class="tablewrap"><table><tr><th>Patient</th><th>Needs</th><th>Last contact</th><th>Dose</th><th>Last paid</th><th>Last seen</th><th>Next visit</th><th>Ordered</th><th>Pharmacy bottle</th><th></th></tr>'+show.slice(0,A.shown).map(function(r){
+    return '<tr'+(r.absent&&!r.stop?' class="away"':"")+'><td><button class="lnk nm" data-who="'+esc(r.who)+'">'+esc((r.p||r.c).name)+'</button><div class="small muted">'+esc((r.p||r.c).phone||"")+'</div></td><td>'+(r.stop?'<span class="pill slate">Discontinued</span><div class="small muted">'+labDate(r.stop.since)+(r.stop.reason?'<br>'+esc(r.stop.reason):"")+'</div>':r.flags.length?r.flags.filter(function(x){return !(r.absent&&x==="Visit overdue")}).map(function(x){return '<div style="margin-bottom:3px"><span class="pill '+(x===ABSENT?"red":"amber")+'">'+x+'</span></div>'+(x===ABSENT?'<div class="small" style="color:#B42323;font-weight:700;margin-bottom:4px">Do not order</div>':"")}).join(""):'<span class="pill good">OK</span>')+(restarted(r.who)&&!r.stop?'<div class="small muted">Was discontinued, paid again</div>':"")+'</td><td>'+contactTxt(r.who)+'<div style="margin-top:4px"><button class="btn ghost sm" data-who="'+esc(r.who)+'">+ Note</button></div></td><td>'+(r.ps.length?r.ps.map(function(p){return esc(doseText(p)||"No dose set")+'<div class="small muted">'+esc(schedText(p).split(" · ")[0])+'</div><button class="btn ghost sm" style="margin:4px 0" data-dose="'+p.id+'" data-pid="'+r.p.id+'">Edit dose</button>'}).join(""):'<span class="pill slate">Not set</span>')+'</td><td>'+(r.paid?money(r.c.trt_paid_amount)+'<div class="small muted">'+fmtDate(r.paid)+'</div>':dash())+'</td><td>'+(r.seen?fmtDate(r.seen)+(r.away>=ABSENT_DAYS?'<div class="small" style="color:#B42323;font-weight:700">'+r.away+' days ago</div>':r.away>0?'<div class="small muted">'+r.away+(r.away===1?" day":" days")+' ago</div>':""):dash())+'</td><td>'+(r.next?'<span class="pill good">Booked '+fmtDate(r.next)+'</span>':r.visitDue?"Due "+fmtDate(r.visitDue):dash())+'</td><td>'+ordTxt(r)+'</td><td>'+bottleTxt(r)+'</td><td>'+(r.ps.length?'<button class="btn sm" data-give="'+r.p.id+'">Log pharmacy bottle</button>':r.p?'<button class="btn ghost sm" data-topen="'+r.p.id+'">Set dose</button>':'<button class="btn ghost sm" data-set="'+esc(r.c.client_id)+'" data-med="'+esc(((r.c.meds||[]).filter(function(m){return isTrt(m.name)})[0]||{name:"Testosterone"}).name)+'">Set dose</button>')+(r.p&&r.ps.length?' <button class="btn ghost sm" data-topen="'+r.p.id+'">Open</button>':"")+'</td></tr>'}).join("")+'</table></div>'+(show.length>A.shown?'<button class="btn ghost sm" id="tMore" style="margin-top:10px">Show all '+show.length+'</button>':"")}
   $("main").innerHTML=h+'</div>';wireMustSet();wirePeople();
   function each(q,g){[].forEach.call($("main").querySelectorAll(q),function(b){b.onclick=function(){g(b)}})}
   each("[data-tf]",function(b){A.tf=b.dataset.tf;render()});each("[data-topen]",function(b){A.openId=b.dataset.topen;curTab="patients";render()});
+  each("[data-ord]",function(b){orderSheet(b.dataset.ord)});each("[data-dose]",function(b){doseEdit(b.dataset.pid,b.dataset.dose)});
   each("[data-give]",function(b){bottleSheet(b.dataset.give,trtProtos(b.dataset.give)[0].medication)});if($("tMore"))$("tMore").onclick=function(){A.shown=1e9;render()};
 }
 function bottleSheet(pid,name){
@@ -849,7 +878,7 @@ async function loadAdmin(){
   A.bmap={};(d.bottles||[]).forEach(function(b){A.bmap[b.patient_id+"|"+b.medication]=b});
   A.opens=d.opens;A.reqs=d.requests;if(!r[1].error)A.refs=r[1].data;if(r[2]&&!r[2].error)A.prods=r[2].data;if(r[3]&&!r[3].error)A.pharms=r[3].data;
   A.clinic={};d.clinic.forEach(function(c){A.clinic[c.client_id]=c});
-  A.ct={};(d.contacts||[]).forEach(function(x){A.ct[x.who]=x});A.tr={};(d.treat||[]).forEach(function(x){(A.tr[x.who]=A.tr[x.who]||{})[x.scope]=x});A.acc=d.access||{};A.labs={};(d.labs||[]).forEach(function(x){A.labs[x[0]]={last:x[1],n:x[2]}});A.follow={};(d.follow||[]).forEach(function(x){A.follow[x.patient_id]=x});A.labRows=[];
+  A.ord={};(d.orders||[]).forEach(function(x){if(x.item==="testosterone")A.ord[x.who]=x});A.ct={};(d.contacts||[]).forEach(function(x){A.ct[x.who]=x});A.tr={};(d.treat||[]).forEach(function(x){(A.tr[x.who]=A.tr[x.who]||{})[x.scope]=x});A.acc=d.access||{};A.labs={};(d.labs||[]).forEach(function(x){A.labs[x[0]]={last:x[1],n:x[2]}});A.follow={};(d.follow||[]).forEach(function(x){A.follow[x.patient_id]=x});A.labRows=[];
   A.dismissed={};d.dismissed.forEach(function(x){A.dismissed[x[0]+"|"+x[1]]=1});
   if(A.openId)await loadDetail(A.openId);
 }
