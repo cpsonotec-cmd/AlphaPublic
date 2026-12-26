@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261226062418">
+<meta name="build" content="20261226062732">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -222,6 +222,10 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 #newVer{position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:200;background:#EF4040;color:#fff;border:0;border-radius:999px;padding:11px 18px;font-weight:700;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.35);white-space:nowrap}
 #askBox .cl{font-size:15px;font-weight:400;line-height:1.5;margin:8px 0}#askBox .cl b{font-weight:700}
 .clx{background:#fff;color:#15181D;border-radius:14px;padding:14px 16px;margin:12px 0;font-size:14.5px;font-weight:400;line-height:1.5}.clx b{font-weight:700}.clx ul{margin:6px 0 12px;padding-left:20px}#askBox .clx p{margin:4px 0 0;font-size:14.5px;font-style:italic;font-weight:400;line-height:1.5}
+.srcbar{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;color:#15181D;border:1px solid #D9DDE3;border-left:5px solid #EF4040;border-radius:14px;padding:13px 14px;margin:12px 0;font:inherit;font-size:13.5px;font-weight:400;cursor:pointer}
+.srcbar span{flex:1}.srcbar b{display:block;font-size:15px;font-weight:700}.srcbar i{font-style:normal;font-size:22px;color:#EF4040}
+.srccard{background:#15181D;color:#fff;border-radius:16px;border-top:5px solid #EF4040;padding:16px 18px;margin-bottom:12px}.srccard .k{color:#FF7A7A;font-size:12.5px;font-weight:700}.srccard h3{margin:4px 0 8px;font-size:20px;color:#fff}.srccard p{margin:0 0 8px;font-size:15px;line-height:1.45;color:#E4E7EB}.srccard .btn{margin-top:6px}
+.src h4{margin:16px 0 4px;font-size:16px}#sheet .src p,.src li{font-size:15px;font-weight:400;line-height:1.5}#sheet .src p{margin:4px 0}.src ul{margin:4px 0;padding-left:20px}.src .warn{background:#FDECEC;color:#8E1B1B;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:15px;line-height:1.45}
 </style>
 </head>
 <body>
@@ -250,6 +254,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   <div class="sechead"><h2>Due today</h2></div>
   <div id="dueList"></div>
   <div id="missed"></div>
+  <button type="button" class="srcbar" onclick="sourceSheet()"><span><b>Know where your medication comes from</b>Avoid anything labeled "research use only"</span><i>›</i></button>
   <a class="btn quiet" style="text-decoration:none" id="bookToday" target="_blank" rel="noopener noreferrer">Make an appointment</a>
 </section>
 <section class="view" id="v-meds">
@@ -257,6 +262,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   <div id="medList"></div>
   <div class="sechead"><h2>Request medication</h2></div>
   <div class="note">Ask for a refill, or ask about something new. A clinician reviews every request, and you may need a visit or lab work first. Requests are not watched around the clock. For a side effect or question, call or text <a href="tel:6316750516" style="color:var(--red);font-weight:600">631-675-0516</a>. In an emergency call 911.</div>
+  <button type="button" class="srcbar" onclick="sourceSheet()"><span><b>Know where your medication comes from</b>Avoid anything labeled "research use only"</span><i>›</i></button>
   <div class="row"><button class="btn quiet" style="margin-top:0" onclick="askSheet('refill')">Request a refill</button><button class="btn quiet" style="margin-top:0" onclick="askSheet('new')">Ask about new</button></div>
   <div id="reqList" style="margin-top:12px"></div>
   <div class="sechead"><h2>Reminders</h2></div>
@@ -303,6 +309,10 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 
 <section class="view" id="v-learn">
   <div class="sechead"><h2>Learn</h2></div>
+  <div class="srccard"><div class="k">Patient safety</div><h3>Know where your medication comes from</h3>
+    <p>The prescription medication we provide comes from licensed compounding pharmacies in the USA.</p>
+    <p><b>We strongly recommend you do not use any product labeled "research use only."</b></p>
+    <button type="button" class="btn" onclick="sourceSheet()">Read why it matters</button></div>
   <div class="note">General information about what we discuss at the clinic. It is not medical advice or a promise of results. Many of these are not FDA approved, and research in people may be limited.</div>
   <div class="note"><b>Tell your clinician first</b> if you are pregnant, trying to conceive or breastfeeding, have ever had cancer, have a heart, kidney or liver condition, or take other medication. Some of these are banned in drug-tested sports and jobs.</div>
   <input id="lq" placeholder="Search" aria-label="Search" oninput="renderLearn()">
@@ -1015,6 +1025,15 @@ function ask(msg,onYes,yesLabel){
   $('askYes').onclick=function(){closeAsk();onYes()};
 }
 function closeAsk(){$('askBox').classList.remove('on')}
+function sourceSheet(){
+  sheet('Know your source','<div class="src"><h4>Where ours comes from</h4><p>The prescription medication we provide is prescribed for you by a licensed clinician and prepared by a licensed compounding pharmacy in the USA. When your pharmacy is on file, you will see its name with your medication in this app.</p>'
+    +'<h4>The risk of buying elsewhere</h4><p>Compounding pharmacies fill prescriptions from licensed medical professionals. A website, gym or individual without a medical license cannot prescribe for you or order from them on your behalf.</p><p>Products sold that way may come from the black market. They may:</p><ul><li>Contain the wrong ingredient, the wrong strength, or nothing at all</li><li>Be contaminated or not sterile</li><li>Come with third-party test results that are fake or belong to a different batch</li></ul>'
+    +'<div class="warn"><b>"Research use only" means not for people.</b><br>We strongly recommend you do not use any product with this label. The FDA has sent warning letters to companies selling peptides this way.</div>'
+    +'<h4>Check before you use anything</h4><ul><li>Was it prescribed for you by a licensed clinician?</li><li>Does the label show your name, the pharmacy, the strength and a date to use it by?</li><li>Can you call the pharmacy and speak to a pharmacist?</li></ul><p>If any answer is no, check with us before you use it.</p>'
+    +'<h4>Already have something from another source?</h4><p>Bring it in or call us. We would rather help than judge. If you feel unwell after using it, get medical care right away. In an emergency call 911.</p>'
+    +'<p class="muted" style="font-size:13px">Compounded medications are made by prescription and are not FDA-approved products. This means the FDA does not review them for safety, effectiveness or quality before they are sold. Ask your clinician if you have questions.</p></div>'
+    +'<a class="btn" style="text-decoration:none" href="tel:'+OFFICE+'" data-call>Call the office</a>');
+}
 /* every appointment button asks first: online or by phone. The phone choice explains the AI agent before it dials. */
 var OFFICE='6316750516';
 function askShow(h){$('askBox').innerHTML='<div class="inner">'+h+'<button class="btn quiet" onclick="closeAsk()">Cancel</button></div>';$('askBox').classList.add('on')}
