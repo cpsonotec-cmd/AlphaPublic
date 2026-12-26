@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261226052036">
+<meta name="build" content="20261226053425">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -690,7 +690,8 @@ function medSheet(id,date,time){
       [].forEach.call($('y-bot').querySelectorAll('[data-b]'),function(b){b.onclick=function(){bot=b.dataset.b;draw()}})}
     else $('y-bot').innerHTML='<div class="syrwarn">'+(m.pharm?'This amount is only for the bottle from <b>'+esc(m.pharm+(m.brand?' ('+m.brand+')':''))+(mix(m.parts,m.str,m.unit0)?', '+esc(mix(m.parts,m.str,m.unit0)):'')+'</b>. If your label shows a different pharmacy or strength, do not draw. Call 631-675-0516.':'<b>Check your bottle label.</b> If the pharmacy or strength is different from your last bottle, call 631-675-0516 before you draw.')+'</div>';
     if(!ml)$('y-dose').innerHTML=bot==='new'?$('y-dose').innerHTML:'';
-    if(!bot)o='<p class="muted" style="margin-top:12px">Look at your bottle, then tap the pharmacy. The amount to draw is not the same for each one.</p>';
+    if(ml>5){$('y-ask').style.display='none';o='<div class="syrwarn"><b>Do not draw this.</b> '+r4(ml)+' mL is far too much for one shot, so something is entered wrong. Call or text 631-675-0516 before you inject.</div>'}
+    else if(!bot)o='<p class="muted" style="margin-top:12px">Look at your bottle, then tap the pharmacy. The amount to draw is not the same for each one.</p>';
     else if(bot==='other'||(bot==='old'&&!ml))o='<div class="syrwarn"><b>Do not draw from this bottle yet.</b> We do not have the right amount for it. Call or text 631-675-0516.</div>';
     else if(!ml)o='<div class="syrwarn"><b>We cannot show the line yet.</b> '+(m.mine&&!PAUSED?'Tap Edit on this medication and enter the mL to draw from your prescription label.':'The clinic has not entered how many mL to draw. Call or text 631-675-0516 before you inject. Do not guess.')+'</div>';
     else if(!$('y-max').value)o='<p class="muted" style="margin-top:12px">Look at the side of your syringe for the biggest number, then tap a size or type it.</p>';

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261226052036">
+<meta name="build" content="20261226053425">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -583,6 +583,7 @@ function strTxt(x){if(hasParts(x.parts)&&x.parts.length>1)return x.parts.map(fun
 function bottleSize(x){var a=x.parts||[],mg=a.filter(function(p){return +p.mg});return [mg.length?mg.map(function(p){return n3(p.mg)}).join("/")+" "+(a[0].u||"mg"):"",x.bottle_ml?n3(x.bottle_ml)+" mL":""].filter(Boolean).join(" in ")+(mg.length||x.bottle_ml?" bottle":"")}
 /* "BPC-157 / TB-500" is two substances; so is the list inside "KLOW (BPC/TB/GHK/KPV)" */
 function splitMed(n){n=(n||"").trim();var m=/\(([^)]*\/[^)]*)\)/.exec(n);return (m?m[1]:n).split(/\s*[\/+]\s*(?=[A-Za-z])/).map(function(x){return x.trim()}).filter(Boolean)}
+function maxDraw(p){return Math.max.apply(null,[0].concat(hasDays(p)?Object.keys(p.day_doses).map(function(k){return +p.day_doses[k].ml||0}):[+p.volume_ml||(p.dose_unit==="mL"?+p.dose_amount||0:0)]))}
 function drawTxt(p){return hasDays(p)?doseText(p):p.volume_ml?(+p.volume_ml)+" mL":p.dose_unit==="mL"&&p.dose_amount?(+p.dose_amount)+" mL":""}
 function drawWait(p){return !!(p.active&&p.draw_changed_at&&!p.draw_ack_at)}
 function pharmLine(x){
@@ -1039,7 +1040,7 @@ function editProto(x,pid,isCopy,bought){
     unitWas[kind]=$("eUnit").value||unitWas[kind];kind=k;var sp=k==="supplement";
     [].forEach.call($("eKind").children,function(c){c.classList.toggle("on",c.dataset.v===k)});
     var list=sp?PILLS:UNITS,u=unitWas[k];$("eUnit").innerHTML=(list.indexOf(u)<0&&u?[u]:[]).concat(list).map(function(x){return '<option'+(x===u?" selected":"")+'>'+esc(x)+'</option>'}).join("");
-    var ready=sp?supProds():rxProds().filter(function(x){return x.strength});$("eRdyW").classList.toggle("hidden",!ready.length);
+    var ready=sp?supProds():rxProds().filter(function(x){return x.strength&&(isNew||!v.medication||sameMed(x.medication,v.medication))});$("eRdyW").classList.toggle("hidden",!ready.length);
     $("eRdy").innerHTML='<option value="">Choose one, or type a name below</option>'+ready.map(function(x){return '<option value="'+x.id+'">'+esc((sp?x.medication:prodName(x))+" ("+(sp?[x.usual_times?timesTxt(x.usual_times,x.unit):"",x.bottle_count?x.bottle_count+" per bottle":""]:[bottleSize(x),x.usual_ml?"usual draw "+n3(x.usual_ml)+" mL":""]).filter(Boolean).join(", ")+")"+(x.is_current?"":" - old"))+'</option>'}).join("");
     var names=(sp?SUPPS.map(function(x){return x[0]}):rxProds().filter(function(x){return x.strength}).map(prodName).concat(MEDS)).concat(A.refs.filter(function(r){return (r.kind==="supplement")===sp}).map(function(r){return r.name})).filter(function(n,i,a){return a.indexOf(n)===i&&n!=="Mitopure (Urolithin A)"});
     $("medList").innerHTML=names.map(function(n){return '<option value="'+esc(n)+'">'}).join("");
@@ -1092,7 +1093,8 @@ function editProto(x,pid,isCopy,bought){
     $("eBU").textContent=$("eUnit").value;
     var f=form(),o="",l=bottleLasts(Object.assign({cycles:v.cycles||[]},f));
     if(bA()||bM()){
-      o=l?'<div class="ok"><b>'+l.doses+(l.doses===1?" dose":" doses")+' per bottle, lasts '+lastsTxt(l.days)+'</b>'+(l.out?'<br>If opened '+fmtDate(l.from)+', it is short for the dose on '+fmtDate(l.out)+'.':"")+'</div>':'<p class="small muted" style="margin:0">Enter the dose to see how long it lasts'+(bM()?"":", and the liquid in mL to get the draw volume")+'.</p>';
+      var top=maxDraw(f),why=top>5?"<b>"+n3(top)+" mL is not a possible shot.</b> ":l&&!l.doses?"<b>One shot ("+n3(top)+" mL) is more than the whole bottle"+(bM()?" ("+n3(bM())+" mL)":"")+".</b> ":"";
+      o=why?'<div class="err">'+why+'The strength is probably wrong: it is set to '+(str()?n3(str())+" "+esc($("eUnit").value)+" per mL":"nothing")+'. Check it against the label'+(isTrt($("eMed").value)&&str()&&str()<50?'. Testosterone is usually 100 or 200 mg per mL':"")+'.</div>':l?'<div class="ok"><b>'+l.doses+(l.doses===1?" dose":" doses")+' per bottle, lasts '+lastsTxt(l.days)+'</b>'+(l.out?'<br>If opened '+fmtDate(l.from)+', it is short for the dose on '+fmtDate(l.out)+'.':"")+'</div>':'<p class="small muted" style="margin:0">Enter the dose to see how long it lasts'+(bM()?"":", and the liquid in mL to get the draw volume")+'.</p>';
       if(l&&(l.days==null||l.days>28))o+='<div class="err">That is past 28 days. Most opened or mixed bottles must be thrown out by then, and some sooner. Check the pharmacy label.</div>'}
     $("eBOut").innerHTML=o;
     /* does the dose fit the syringe, and land on a line? */
@@ -1129,6 +1131,8 @@ function editProto(x,pid,isCopy,bought){
     return d}
   var parts=v.parts||null,brand=v.brand||null;
   function liveParts(){return hasParts(parts)&&Math.abs(partSum(parts)-str())<0.002?parts:null}   // a strength typed by hand no longer describes that bottle
+  function clearBottle(){parts=null;brand=null;$("eStr").value="";$("eBM").value="";$("eBA").value="";
+    if(per()){Object.keys(held.days).forEach(function(d){dd[d]=JSON.parse(JSON.stringify(held.days[d]))});drawDays()}else{$("eAmt").value=held.amt;$("eVol").value=held.vol}}
   /* one bottle on file: fill its strength and size. The ordered dose is held and the draw amount follows. */
   function pickProd(x){
     $("ePhm").setPharm(x.pharmacy);brand=x.brand||null;
@@ -1138,7 +1142,11 @@ function editProto(x,pid,isCopy,bought){
     if(x.bottle_ml&&x.strength&&x.unit===$("eUnit").value){$("eBM").value=+x.bottle_ml;$("eBA").value=r3(x.strength*x.bottle_ml)}else if($("eUnit").value!=="mL"){$("eBM").value="";$("eBA").value=""}
     drawBottle()}
   /* a ready-made item: name, pharmacy, strength, bottle, and the usual draw when no dose is entered yet */
+  var pickedMed="";
   function pickReady(x){
+    var now=$("eMed").value.trim();
+    if(!isNew&&now&&!sameMed(now,x.medication)){$("eRdy").value="";$("ePhO").dataset.h="";toast("That bottle is "+x.medication+", not "+now+". Add it as a new medication.");return}
+    pickedMed=x.medication;
     var blank=$("eAmt").value===""&&$("eVol").value===""&&!per();
     if(isNew||!sameMed($("eMed").value,x.medication))$("eMed").value=x.medication;
     if(!/injection/i.test($("eRoute").value))$("eRoute").value=ROUTES[0];
@@ -1146,6 +1154,7 @@ function editProto(x,pid,isCopy,bought){
     if(blank&&x.usual_ml){$("eVol").value=+x.usual_ml;$("eAmt").value=r3(x.usual_ml*x.strength);held.vol=$("eVol").value;held.amt=$("eAmt").value;held.by.one=false;drawBottle();toast("Filled in with the usual draw. Check it against the provider's order.")}}
   if($("eRdy"))$("eRdy").onchange=function(){var id=this.value,x=A.prods.filter(function(q){return q.id===id})[0];if(x)x.kind==="supplement"?pickSupp(x):pickReady(x)};
   $("eMed").addEventListener("change",function(){if(kind==="supplement")return;
+    if(pickedMed&&!sameMed(this.value,pickedMed)&&!prodByName(this.value).length){pickedMed="";clearBottle();$("eRdy").value="";toast("Name changed, so the old bottle's strength was cleared")}
     var x=prodByName(this.value);if(x.length===1&&x[0].strength){pickReady(x[0]);return}
     if(x.length>1&&x[0].strength){this.value=x[0].medication;drawBottle();return}
     var ph=$("ePhm").value,hit=ph?prodsFor(this.value).filter(function(q){return same(q.pharmacy,ph)&&q.strength}):[];   // pharmacy was chosen first
@@ -1153,7 +1162,7 @@ function editProto(x,pid,isCopy,bought){
   phWire("ePhm",function(n){
     var hit=prodsFor($("eMed").value).filter(function(x){return same(x.pharmacy,n)});
     if(hit.length===1){pickReady(hit[0]);return}
-    parts=null;brand=null;$("eStr").value="";$("eBM").value="";$("eBA").value="";drawBottle()});   // never carry one pharmacy's strength over to another
+    clearBottle();drawBottle()});   // never carry one pharmacy's strength over to another
   function drawPharm(inj){
     $("ePhW").classList.toggle("hidden",!inj);if(!inj)return;
     var ps=prodsFor($("eMed").value),ph=$("ePhm").value,sig=JSON.stringify([ps.map(function(x){return x.id}),ph,str()]);
@@ -1179,9 +1188,10 @@ function editProto(x,pid,isCopy,bought){
   $("eSave").onclick=async function(){
     var d=form();
     /* a new pharmacy or draw amount is where a double dose starts: make staff look at it once */
+    if(d.kind!=="supplement"&&/injection/i.test(d.route)&&maxDraw(d)>5){$("eChk").innerHTML='<div class="err"><b>Not saved. '+n3(maxDraw(d))+' mL is not a possible shot.</b> The strength is probably wrong. Check it against the label.</div>';$("eSave").scrollIntoView({block:"end"});return}
     if(!isNew&&d.kind!=="supplement"&&/injection/i.test(d.route)){
       var was=drawTxt(v),now=drawTxt(d),pc=!same(v.pharmacy,d.pharmacy)&&v.pharmacy,sg=JSON.stringify([d.pharmacy,now,d.strength]),msg="";
-      if(was&&now!==was)msg='<b>The draw amount changes from '+esc(was)+' to '+esc(now||"not set")+'.</b> Check it against the bottle label and the provider\'s order. The patient must confirm the change before they log a dose.';
+      if(was&&now!==was)msg='<b>The draw amount changes from '+esc(was)+' to '+esc(now||"not set")+'.</b> '+(maxDraw(v)&&maxDraw(d)&&(maxDraw(d)/maxDraw(v)>2.5||maxDraw(v)/maxDraw(d)>2.5)?'<b>That is '+(maxDraw(d)>maxDraw(v)?n3(Math.round(maxDraw(d)/maxDraw(v)*10)/10)+' times more':n3(Math.round(maxDraw(v)/maxDraw(d)*10)/10)+' times less')+' liquid than before. A mistake in the strength is the usual reason.</b> ':"")+'Check it against the bottle label and the provider\'s order. The patient must confirm the change before they log a dose.';
       else if(was&&(pc||(!v.pharmacy&&d.pharmacy&&prodsFor(d.medication).length>1)))msg='<b>The pharmacy is now '+esc(d.pharmacy||"not set")+', but the draw is still '+esc(was)+'.</b> Another pharmacy often has a different strength. Read the label and make sure '+esc(was)+' is right for this bottle.';
       if(msg&&okSig!==sg){okSig=sg;$("eChk").innerHTML='<div class="err">'+msg+'<br>Tap Save again if it is right.</div>';$("eSave").scrollIntoView({block:"end"});return}}
     if(!d.medication){toast("Name is required");return}
