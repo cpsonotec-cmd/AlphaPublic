@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261226060950">
+<meta name="build" content="20261226062418">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -220,6 +220,8 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 #sheet{z-index:120}#askBox{z-index:125}.toast{z-index:130}
 .chg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.chg>div{background:#EEF0F3;border-radius:10px;padding:10px;color:#15181D}.chg .nw{background:#FDE7E7}.chg span,.chg b,.chg i{display:block}.chg span{font-size:12px;color:#6B7280}.chg i{font-style:normal;font-size:20px;font-weight:800;margin-top:2px}#gate .card{color:#15181D}
 #newVer{position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:200;background:#EF4040;color:#fff;border:0;border-radius:999px;padding:11px 18px;font-weight:700;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.35);white-space:nowrap}
+#askBox .cl{font-size:15px;font-weight:400;line-height:1.5;margin:8px 0}#askBox .cl b{font-weight:700}
+.clx{background:#fff;color:#15181D;border-radius:14px;padding:14px 16px;margin:12px 0;font-size:14.5px;font-weight:400;line-height:1.5}.clx b{font-weight:700}.clx ul{margin:6px 0 12px;padding-left:20px}#askBox .clx p{margin:4px 0 0;font-size:14.5px;font-style:italic;font-weight:400;line-height:1.5}
 </style>
 </head>
 <body>
@@ -1021,7 +1023,10 @@ function bookAsk(){
   $('bkWeb').onclick=function(){setTimeout(closeAsk,300)};$('bkCall').onclick=callAsk;
 }
 function callAsk(){
-  askShow('<h3>Before you call</h3><p style="line-height:1.5"><b>An AI agent may answer.</b> It is very good at booking and rebooking appointments.</p><p style="line-height:1.5">Want to speak to a human? Just tell the agent to have someone call or text you back.</p><a class="btn" data-go style="text-decoration:none" id="bkDial" href="tel:'+OFFICE+'">Call 631-675-0516</a>');
+  askShow('<h3>Calling our office</h3><p class="cl">Your call may be answered by our AI scheduling assistant. It books and reschedules appointments quickly and easily.</p>'
+    +'<div class="clx"><b>For the fastest service, include:</b><ul><li>Your full name and date of birth</li><li>Location and preferred date</li><li>Provider, or "any provider"</li><li>Reason for your visit</li></ul><b>Example</b><p>"Hi, my name is Chris John, date of birth September 20, 1990. I would like to make an appointment in Setauket on December 31st with any provider to pick up my peptides. What times do you have open?"</p></div>'
+    +'<p class="cl"><b>Prefer to speak with a person?</b> Ask the assistant to have a team member call or text you back.</p>'
+    +'<a class="btn" data-go style="text-decoration:none" id="bkDial" href="tel:'+OFFICE+'">Call 631-675-0516</a>');
   $('bkDial').onclick=function(){setTimeout(closeAsk,300)};
 }
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('data-go'))return;
