@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261227035913">
+<meta name="build" content="20261228171250">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -166,6 +166,7 @@ details.itm>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list
 .lnk.nm{color:#15181D;font-size:15px;font-weight:700;text-align:left;text-decoration:underline;text-decoration-color:#C4CAD2;text-underline-offset:3px}
 .tablewrap td .btn{white-space:nowrap}
 tr.away td{background:#FDECEC}tr.away .pill.red{background:#B42323;color:#fff}
+.pick{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px;background:#fff}.pick button.item{width:100%;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer;padding:10px 12px;display:flex;align-items:center;gap:10px;margin:0;border-radius:0}.pick button.item:hover{background:#F4F5F7}.pick .s{display:block}
 </style>
 </head>
 <body>
@@ -418,6 +419,7 @@ function visitSheet(who){
     if(n!==v.next)rows.push({kind:"next",on_date:n,pos_was:v.posNext});
     if(!rows.length){closeSheet();return}save(rows,"Visits updated",this)};
 }
+function activate(cid){var c=A.clinic[cid];if(c)editPatient(null,{client_id:cid,name:c.name,email:c.email||"",phone:c.phone||""})}
 function visBtn(who,l){return '<button class="btn ghost sm" data-vis="'+esc(who)+'">'+l+'</button>'}
 function visitTxt(c){return c&&c.last_visit_date?fmtDate(c.last_visit_date)+(c.last_visit_type?'<div class="small muted">'+esc(c.last_visit_type)+'</div>':""):dash()}
 function payTxt(c){return c&&c.last_payment_date?money(c.last_payment_amount)+'<div class="small muted">'+fmtDate(c.last_payment_date)+'</div>':dash()}
@@ -480,7 +482,7 @@ async function personSheet(who){
   var n=(p||c).name,ph=(p&&p.phone)||(c&&c.phone)||"",em=(p&&p.email)||(c&&c.email)||"",tel=ph.replace(/[^\d+]/g,""),t=todayISO(),tr=A.tr[who]||{},dis=tr.all||tr.testosterone,trt=(p&&trtProtos(p.id).length)||(c&&c.trt_paid_date);
   var h='<h2 style="margin-bottom:4px">'+esc(n)+'</h2><div class="small muted">'+esc([ph,em].filter(Boolean).join(" · "))+'</div>'+(noContact(who)?'<div class="err" style="margin-top:10px"><b>Do not contact.</b> They asked not to be contacted'+(tr.contact.since?' on '+labDate(tr.contact.since):"")+'.</div>':'<div class="row" style="margin-top:10px">'+(tel?'<a class="btn sm" href="tel:'+esc(tel)+'">Call</a><a class="btn ghost sm" href="sms:'+esc(tel)+'">Text</a>':"")+(em?'<a class="btn ghost sm" href="mailto:'+esc(em)+'">Email</a>':"")+(p?'<button class="btn ghost sm" id="psOpen">Open patient page</button>':"")+'</div>');
   if(c)h+='<div class="row" style="margin-top:12px;gap:24px;align-items:flex-start"><div><div class="faint small">Last visit</div>'+visitTxt(c)+'</div><div><div class="faint small">Last payment</div>'+payTxt(c)+'</div>'+(c.trt_paid_date?'<div><div class="faint small">Last paid, testosterone</div>'+money(c.trt_paid_amount)+'<div class="small muted">'+fmtDate(c.trt_paid_date)+'</div></div>':"")+'</div>';
-  {var vz=visOf(who,A.clinic[who]);h+='<div class="row" style="margin-top:12px"><span class="small"><b>Next appointment:</b> '+(vz.next?fmtDate(vz.next):"none")+(c?"":' · <b>Last came in:</b> '+(vz.last?fmtDate(vz.last):"not known"))+'</span><button class="btn ghost sm" id="psVis">Edit visits</button></div>'}
+  {var vz=visOf(who,A.clinic[who]);h+='<div class="row" style="margin-top:12px"><span class="small"><b>Next appointment:</b> '+(vz.next?fmtDate(vz.next):"none")+(c?"":' · <b>Last came in:</b> '+(vz.last?fmtDate(vz.last):"not known"))+'</span><button class="btn ghost sm" id="psVis">Edit visits</button></div>';if(!p&&c)h+='<div class="botbox row" style="margin-top:12px"><span class="grow"><b>Not in the Client App yet</b><span class="small muted" style="display:block">'+(c.email?"Email from the POS: "+esc(c.email):"No email in the POS")+'</span></span><button class="btn sm" id="psAdd">Activate in the app</button></div>'}
   h+='<div class="botbox" style="margin-top:14px"><b>Add a contact note</b><div class="grid2" style="margin-top:8px"><div class="field"><label for="cH">How</label><select id="cH"><option value="call">Call</option><option value="text">Text</option><option value="email">Email</option><option value="in person">In person</option></select></div><div class="field"><label for="cR">What happened</label><select id="cR">'+RESULTS.map(function(x){return '<option>'+x+'</option>'}).join("")+'</select></div></div><div class="field"><label for="cN">Note (staff only)</label><textarea id="cN" maxlength="1000" style="min-height:70px"></textarea></div><div class="field"><label for="cF">Call back on (optional)</label><input id="cF" type="date" min="'+t+'"><div class="chips" style="margin-top:6px">'+[[1,"Tomorrow"],[3,"3 days"],[7,"1 week"],[30,"1 month"]].map(function(x){return '<button type="button" class="chip sm" data-cf="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div></div><button class="btn sm" id="cGo">Save note</button></div>';
   h+='<div class="botbox"><b>Treatment</b>'+(dis?'<div style="margin:8px 0"><span class="pill slate">Discontinued '+(tr.all?"all treatment":"testosterone")+'</span> <span class="small muted">since '+labDate(dis.since)+(dis.reason?' · '+esc(dis.reason):"")+(dis.by_email?' · '+esc(byName(dis.by_email)):"")+'</span></div>'+(restarted(who)?'<p class="small" style="color:#8A5F00">They paid for testosterone after this date, so they are back on the testosterone list.</p>':"")+'<button class="btn ghost sm" id="tBack">Back on treatment</button>':
     '<div class="grid2" style="margin-top:8px"><div class="field"><label for="tS">Stopping</label><select id="tS">'+(trt?'<option value="testosterone">Testosterone only</option>':"")+'<option value="all">All treatment</option></select></div><div class="field"><label for="tD">Since</label><input id="tD" type="date" max="'+t+'" value="'+t+'"></div></div><div class="field"><label for="tR">Reason</label><select id="tR"><option value="">Choose one</option>'+REASONS.map(function(x){return '<option>'+x+'</option>'}).join("")+'</select></div>'+(p?'<label class="row small" style="margin-bottom:12px;gap:8px;flex-wrap:nowrap"><input type="checkbox" id="tP" checked style="width:18px;height:18px"> <span>Also stop these medications in their app</span></label>':"")+'<button class="btn danger sm" id="tGo">Mark discontinued</button>')+
@@ -489,7 +491,7 @@ async function personSheet(who){
   openSheet(h);
   async function done(r,m){if(r&&r.error){toast(r.error.message);return false}await loadAdmin();render();toast(m);personSheet(who);return true}
   function log(o){return sb.from("program_contacts").insert(Object.assign({who:who},o))}
-  $("cX").onclick=closeSheet;$("psVis").onclick=function(){visitSheet(who)};if($("psOpen"))$("psOpen").onclick=function(){closeSheet();A.openId=p.id;curTab="patients";render()};
+  $("cX").onclick=closeSheet;$("psVis").onclick=function(){visitSheet(who)};if($("psAdd"))$("psAdd").onclick=function(){curTab="patients";activate(who)};if($("psOpen"))$("psOpen").onclick=function(){closeSheet();A.openId=p.id;curTab="patients";render()};
   [].forEach.call($("sheet").querySelectorAll("[data-cf]"),function(b){b.onclick=function(){$("cF").value=addDays(t,+b.dataset.cf)}});
   $("cH").onchange=function(){$("cR").value={text:"Sent a text",email:"Sent an email","in person":"Spoke with them"}[this.value]||"No answer"};
   $("cGo").onclick=async function(){this.disabled=true;if(!await done(await log({how:$("cH").value,result:$("cR").value,note:$("cN").value.trim()||null,follow_up_on:$("cF").value||null}),"Note saved")&&$("cGo"))$("cGo").disabled=false};
@@ -1014,11 +1016,11 @@ function renderPatients(){
   else if(!list.length)h+='<div class="card"><div class="empty">No patients yet. Add one to start a program.</div></div>';
   else{h+='<div class="list">';list.slice(0,100).forEach(function(p){var st=pStatus(p),n=st.next,act=pProtos(p.id).filter(function(x){return x.active}).length;
     h+='<div class="item click" data-id="'+p.id+'"><div class="grow"><div class="t">'+esc(p.name)+(p.active?isPaused(p)?' <span class="pill slate">App paused</span>':"":' <span class="pill slate">Inactive</span>')+'</div><div class="s">'+act+' active protocol'+(act===1?"":"s")+(n?' · next: '+esc(n.protocol.medication)+' '+fmtDate(n.date)+' '+fmtTime(n.time):"")+'</div></div>'+(st.overdue.length?'<span class="pill red">'+st.overdue.length+' overdue</span>':st.today.length?'<span class="pill amber">Due today</span>':"")+(p.user_id?"":'<span class="pill slate">No login</span>')+'</div>'});h+='</div>'+(list.length>100?'<p class="muted small">Showing 100 of '+list.length+'. Search to find someone.</p>':"")}
-  if(pos.length)h+='<div class="card" style="margin-top:12px"><h2>In the POS, not set up in the app</h2><div class="list">'+pos.slice(0,30).map(function(c){var d=stopOf(c.client_id);return '<div class="item"><div class="grow"><button class="lnk nm" data-who="'+esc(c.client_id)+'">'+esc(c.name)+'</button>'+(d||(A.tr[c.client_id]||{}).testosterone?' <span class="pill slate">Discontinued</span>':"")+'<div class="s">'+esc(c.phone||"")+(c.last_visit_date?' · last visit '+fmtDate(c.last_visit_date):"")+'</div></div><button class="btn ghost sm" data-who="'+esc(c.client_id)+'">Notes and status</button></div>'}).join("")+'</div></div>';
+  if(pos.length)h+='<div class="card" style="margin-top:12px"><h2>In the POS, not set up in the app</h2><div class="list">'+pos.slice(0,30).map(function(c){var d=stopOf(c.client_id);return '<div class="item"><div class="grow"><button class="lnk nm" data-who="'+esc(c.client_id)+'">'+esc(c.name)+'</button>'+(d||(A.tr[c.client_id]||{}).testosterone?' <span class="pill slate">Discontinued</span>':"")+'<div class="s">'+esc(c.phone||"")+(c.last_visit_date?' · last visit '+fmtDate(c.last_visit_date):"")+'</div></div><button class="btn ghost sm" data-who="'+esc(c.client_id)+'">Notes and status</button><button class="btn sm" data-act="'+esc(c.client_id)+'">Activate</button></div>'}).join("")+'</div></div>';
   else if(!q)h+='<p class="muted small">Search also finds POS clients who are not set up in the app.</p>';
   $("main").innerHTML=h;
   $("pq").oninput=function(){A.q=this.value;var pos=this.selectionStart;renderPatients();var el=$("pq");el.focus();el.setSelectionRange(pos,pos)};
-  $("addP").onclick=function(){editPatient(null)};wirePeople();
+  $("addP").onclick=function(){editPatient(null)};[].forEach.call($("main").querySelectorAll("[data-act]"),function(b){b.onclick=function(){activate(b.dataset.act)}});wirePeople();
   [].forEach.call($("main").querySelectorAll(".item.click"),function(el){el.onclick=function(){A.openId=el.dataset.id;render()}});
 }
 function renderPatientDetail(id){
@@ -1093,25 +1095,59 @@ async function logDose(s,status,pid){
   await loadAdmin();
   render();
 }
+/* POS clients for the name box: testosterone first, then anyone with other medications, then the rest */
+function posMeds(c){var o=[],cut=addDays(todayISO(),-180);(c.meds||[]).forEach(function(m){if(m.date<cut)return;var n=isTrt(m.name)?"Testosterone":m.name;if(o.indexOf(n)<0)o.push(n)});if(c.trt_paid_date&&c.trt_paid_date>=cut&&o.indexOf("Testosterone")<0)o.push("Testosterone");return o.sort(function(a,b){return (b==="Testosterone")-(a==="Testosterone")})}
+function posFind(q,only){
+  var w=q.toLowerCase().split(/\s+/).filter(Boolean),dg=q.replace(/\D/g,"");
+  return Object.keys(A.clinic).map(function(k){var c=A.clinic[k],m=posMeds(c);return {c:c,m:m,r:m[0]==="Testosterone"?0:m.length?1:2,on:byClient()[k]||null}}).filter(function(x){
+    if(only==="trt"&&x.r!==0||only==="other"&&!x.m.some(function(n){return n!=="Testosterone"}))return false;if(only&&x.on)return false;
+    var parts=String(x.c.name||"").toLowerCase().split(/[\s,]+/),em=String(x.c.email||"").toLowerCase();
+    return !w.length||w.every(function(t){return parts.some(function(s){return s.indexOf(t)===0})||em.indexOf(t)===0})||(dg.length>=4&&String(x.c.phone||"").replace(/\D/g,"").indexOf(dg)>=0);
+  }).sort(function(a,b){return a.r-b.r||(a.c.name<b.c.name?-1:1)});
+}
 function editPatient(p,pre,after){
   var v=p||Object.assign({name:"",email:"",phone:"",notes:"",active:true,client_id:""},pre||{});
   openSheet('<h2>'+(p?"Edit patient":"New patient")+'</h2>'+
-    '<div class="field"><label>Name</label><input id="fName" value="'+esc(v.name)+'"></div>'+
+    '<div class="field"><label for="fName">'+(v.client_id?"Name":"Name (start typing to find them in the POS)")+'</label><input id="fName" autocomplete="off" value="'+esc(v.name)+'">'+(p||v.client_id?"":'<div class="chips" style="margin-top:6px"><button type="button" class="chip sm" data-pf="trt">On testosterone</button><button type="button" class="chip sm" data-pf="other">Other medications</button></div>')+'<div id="fPick"></div></div><div id="fLink"></div>'+
     '<div class="grid2"><div class="field"><label>Email (used for login)</label><input id="fEmail" type="email" autocapitalize="off" value="'+esc(v.email||"")+'"></div><div class="field"><label>Phone</label><input id="fPhone" type="tel" value="'+esc(v.phone||"")+'"></div></div>'+
     '<div class="field"><label>Notes (staff only)</label><textarea id="fNotes">'+esc(v.notes||"")+'</textarea></div>'+
     (p?'<div class="field"><label for="fActive">App access</label><select id="fActive">'+[["auto","Automatic (needs a visit in the last 90 days)"],["always","Always on"],["off","Inactive (can only make an appointment, no doses)"]].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===(!v.active?"off":v.access_always?"always":"auto")?" selected":"")+'>'+o[1]+'</option>'}).join("")+'</select></div>':"")+
-    '<div class="row"><button class="btn" id="fSave">Save</button><button class="btn ghost" id="fCancel">Cancel</button>'+(p?'<button class="btn danger right" id="fDel">Delete</button>':"")+'</div>');
+    '<div class="row">'+(!after&&!(p&&p.user_id)?'<button class="btn" id="fLogin">Save and create login</button><button class="btn ghost" id="fSave">Save only</button>':'<button class="btn" id="fSave">Save</button>')+'<button class="btn ghost" id="fCancel">Cancel</button>'+(p?'<button class="btn danger right" id="fDel">Delete</button>':"")+'</div>');
   $("fCancel").onclick=closeSheet;
-  $("fSave").onclick=async function(){
+  var link=v.client_id||null,was=link,only="",warned="";
+  function drawLink(){var c=link&&A.clinic[link];
+    $("fLink").innerHTML=!link?"":'<div class="ok" style="margin-bottom:12px"><b>Linked to the POS'+(c?': '+esc(c.name):"")+'</b>'+(c?'<div class="small">'+esc(posMeds(c).join(", ")||"No medications in the last 6 months")+(c.last_visit_date?' · last visit '+fmtDate(c.last_visit_date):"")+'</div>'+(c.email?"":'<div class="small"><b>No email in the POS.</b> Ask them for it. They need one to sign in.</div>'):"")+(was?"":' <button type="button" class="lnk" id="fUn">Not this person</button>')+'</div>';
+    if($("fUn"))$("fUn").onclick=function(){link=null;drawLink();$("fName").value=$("fEmail").value=$("fPhone").value="";$("fName").focus()}}
+  function fill(c){if(!$("fEmail").value.trim()&&c.email)$("fEmail").value=c.email;if(!$("fPhone").value.trim()&&c.phone)$("fPhone").value=c.phone}
+  function drawPick(){
+    var q=$("fName").value.trim();if(link||(!only&&q.length<2)){$("fPick").innerHTML="";return}
+    var l=posFind(q,only),n=only?300:12;
+    $("fPick").innerHTML=l.length?'<div class="list pick">'+l.slice(0,n).map(function(x){return '<button type="button" class="item" data-pick="'+esc(x.c.client_id)+'"><span class="grow"><b>'+esc(x.c.name)+'</b><span class="s">'+esc([x.m.slice(0,4).join(", "),x.c.email||"no email in POS",x.c.phone].filter(Boolean).join(" · "))+'</span></span>'+(x.on?'<span class="pill slate">Already in the app</span>':x.r===0?'<span class="pill good">Testosterone</span>':"")+'</button>'}).join("")+(l.length>n?'<div class="small muted" style="padding:8px">'+(l.length-n)+' more. Keep typing.</div>':"")+'</div>':'<p class="small muted">Nobody in the POS matches. You can still add them by hand.</p>';
+    [].forEach.call($("fPick").querySelectorAll("[data-pick]"),function(b){b.onclick=function(){
+      var c=A.clinic[b.dataset.pick],on=byClient()[b.dataset.pick];if(on&&(!p||on.id!==p.id)){closeSheet();A.openId=on.id;curTab="patients";render();toast(on.name+" is already in the app");return}
+      link=c.client_id;$("fName").value=c.name;if(!p){$("fEmail").value=c.email||"";$("fPhone").value=c.phone||""}else fill(c);only="";chips();drawPick();drawLink()}});
+  }
+  function chips(){[].forEach.call($("sheet").querySelectorAll("[data-pf]"),function(b){b.classList.toggle("on",b.dataset.pf===only)})}
+  [].forEach.call($("sheet").querySelectorAll("[data-pf]"),function(b){b.onclick=function(){if(link)return;only=only===b.dataset.pf?"":b.dataset.pf;chips();drawPick()}});
+  $("fName").oninput=drawPick;drawLink();if(link&&A.clinic[link])fill(A.clinic[link]);else if(p&&!link)drawPick();
+  if($("fLogin"))$("fLogin").onclick=function(){save(true,this)};
+  $("fSave").onclick=function(){save(false,this)};
+  async function save(login,btn){
     var d={name:$("fName").value.trim(),email:$("fEmail").value.trim().toLowerCase(),phone:$("fPhone").value.trim()},notes=$("fNotes").value.trim();
     if(!d.name){toast("Name is required");return}
+    if(login&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)){toast("They need an email to sign in");$("fEmail").focus();return}
+    var dup=d.email&&A.patients.filter(function(x){return x.email&&x.email.toLowerCase()===d.email&&!(p&&x.id===p.id)})[0];if(dup){toast(dup.name+" already uses that email in the app");return}
+    var same=!link&&!p&&Object.keys(A.clinic).map(function(k){return A.clinic[k]}).filter(function(c){return c.name.trim().toLowerCase()===d.name.toLowerCase()})[0];
+    if(same&&warned!==d.name){warned=d.name;drawPick();toast(same.name+" is in the POS. Tap their name in the list, or save again to add them separately.");return}
+    btn.disabled=true;
     if(p){d.active=$("fActive").value!=="off";if(d.active)d.access_always=$("fActive").value==="always";var r=await sb.from("program_patients").update(d).eq("id",p.id)}
-    else{d.client_id=v.client_id||null;d.created_by=me.id;var r=await sb.from("program_patients").insert(d).select().single()}
-    if(r.error){toast(r.error.message);return}
+    else{d.client_id=link;d.created_by=me.id;var r=await sb.from("program_patients").insert(d).select().single()}
+    if(!r.error&&p&&link&&!was)r=await sb.rpc("program_link_client",{p_patient:p.id,p_client:link});
+    if(r.error){btn.disabled=false;toast(r.error.message);return}
     var pid=p?p.id:r.data.id;
     if(notes!==(p?p.notes||"":"")){var nr=await sb.from("program_patient_notes").upsert({patient_id:pid,notes:notes,updated_at:new Date().toISOString()});if(nr.error)toast("Notes not saved: "+nr.error.message)}
-    closeSheet();await loadAdmin();if(!p)A.openId=pid;render();if(after)after(pid);else toast(p?"Saved":"Patient added");
-  };
+    closeSheet();await loadAdmin();if(!p)A.openId=pid;render();if(after)after(pid);else if(login&&A.byId[pid])loginSheet(A.byId[pid],"create_login");else toast(p?"Saved":"Patient added");
+  }
   if(p)$("fDel").onclick=async function(){closeSheet();if(!await confirmDlg("Delete "+p.name+" and their whole protocol history? This cannot be undone.","Delete"))return;if(p.user_id){try{await callAdmin({action:"remove_login",patient_id:p.id})}catch(e){}}var r=await sb.from("program_patients").delete().eq("id",p.id);if(r.error){toast(r.error.message);return}A.openId=null;await loadAdmin();render();toast("Deleted")};
 }
 function loginSheet(p,action){
