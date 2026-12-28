@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261228171250">
+<meta name="build" content="20261228175553">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#15181D">
 <title>AlphaPerformance Client App</title>
+<link rel="manifest" href="patient.webmanifest">
+<link rel="apple-touch-icon" href="alpha-icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Alpha">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -226,6 +229,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 .srcbar span{flex:1}.srcbar b{display:block;font-size:15px;font-weight:700}.srcbar i{font-style:normal;font-size:22px;color:#EF4040}
 .srccard{background:#15181D;color:#fff;border-radius:16px;border-top:5px solid #EF4040;padding:16px 18px;margin-bottom:12px}.srccard .k{color:#FF7A7A;font-size:12.5px;font-weight:700}.srccard h3{margin:4px 0 8px;font-size:20px;color:#fff}.srccard p{margin:0 0 8px;font-size:15px;line-height:1.45;color:#E4E7EB}.srccard .btn{margin-top:6px}
 .src h4{margin:16px 0 4px;font-size:16px}#sheet .src p,.src li{font-size:15px;font-weight:400;line-height:1.5}#sheet .src p{margin:4px 0}.src ul{margin:4px 0;padding-left:20px}.src .warn{background:#FDECEC;color:#8E1B1B;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:15px;line-height:1.45}
+.savebar{display:flex;align-items:center;background:#fff;color:#15181D;border:1px solid #D9DDE3;border-radius:14px;margin:12px 0}.savebar .m{flex:1;text-align:left;background:none;border:0;padding:13px 14px;font:inherit;font-size:13.5px;font-weight:400;color:inherit}.savebar .m b{display:block;font-size:15px;font-weight:700}.savebar .x{background:none;border:0;width:48px;height:48px;font-size:24px;color:#5B636E}.steps{margin:6px 0;padding-left:22px}.src .steps li{margin:10px 0}
 </style>
 </head>
 <body>
@@ -250,6 +254,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
     <div class="stat"><div class="v" id="s-adh">-</div><div class="l">30-day</div></div>
     <div class="stat"><div class="v" id="s-streak">0</div><div class="l">Day streak</div></div>
   </div>
+  <div id="saveApp"></div>
   <div id="nextshot"></div>
   <div class="sechead"><h2>Due today</h2></div>
   <div id="dueList"></div>
@@ -328,6 +333,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   <div class="sechead"><h2>Settings</h2></div>
   <button class="btn quiet" style="margin-top:0" onclick="pwSheet()">Change password</button>
   <button class="btn quiet" onclick="providerReport()">Open visit summary (print / PDF)</button>
+  <button class="btn quiet" id="saveBtn" onclick="saveSheet()">Save this app to your phone</button>
   <button class="btn quiet" onclick="signOut()">Sign out</button>
   <div class="sechead"><h2>Clinic</h2></div>
   <div class="card dark">
@@ -1025,6 +1031,21 @@ function ask(msg,onYes,yesLabel){
   $('askYes').onclick=function(){closeAsk();onYes()};
 }
 function closeAsk(){$('askBox').classList.remove('on')}
+/* save to the home screen. iPhone has no button for this, so show the steps; Android can ask directly. */
+var INSTALL=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();INSTALL=e});
+function isSaved(){return !!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches))}
+function isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)}
+function saveSheet(){
+  var share='<svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;width:18px;height:22px;vertical-align:-4px"><path d="M9 14V2M5 5.5L9 1.8l4 3.7M5.5 8.5H2v11.5h14V8.5h-3.5"/></svg>';
+  if(!isIOS()&&INSTALL){var q=INSTALL;INSTALL=null;q.prompt();return}
+  sheet('Save to your phone','<div class="src"><p>Put the app on your home screen so it opens like any other app.</p>'+(isIOS()?'<h4>On an iPhone or iPad</h4><ol class="steps"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button '+share+'. If you do not see it, tap the <b>three dots</b>, or the <b>small icon at the left of the address bar</b>, or press and hold the address bar.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol><p><b>Still no Share button?</b> Go to Settings, Apps, Safari, and under Tabs choose <b>Bottom</b>. Then come back here.</p>':'<h4>On an Android phone</h4><ol class="steps"><li>Open this page in <b>Chrome</b>.</li><li>Tap the <b>three dots</b> at the top right.</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol><h4>On an iPhone</h4><p>Open this page in Safari, tap Share, then Add to Home Screen.</p>')+'<p class="muted" style="font-size:13px">You may need to sign in once more the first time you open it from your home screen.</p></div><button class="btn" onclick="closeSheet()">Done</button>');
+}
+function drawSave(){
+  var no=false;try{no=localStorage.getItem('apSaveNo')==='1'}catch(e){}
+  if($('saveBtn'))$('saveBtn').style.display=isSaved()?'none':'';
+  $('saveApp').innerHTML=isSaved()||no||innerWidth>1000?'':'<div class="savebar"><button type="button" class="m" onclick="saveSheet()"><b>Save this app to your phone</b>Open it like any other app</button><button type="button" class="x" aria-label="Hide" id="saveX">×</button></div>';
+  if($('saveX'))$('saveX').onclick=function(){try{localStorage.setItem('apSaveNo','1')}catch(e){}$('saveApp').innerHTML=''};
+}
 function sourceSheet(){
   sheet('Know your source','<div class="src"><h4>Where ours comes from</h4><p>The prescription medication we provide is prescribed for you by a licensed clinician and prepared by a licensed compounding pharmacy in the USA. When your pharmacy is on file, you will see its name with your medication in this app.</p>'
     +'<h4>The risk of buying elsewhere</h4><p>Compounding pharmacies fill prescriptions from licensed medical professionals. A website, gym or individual without a medical license cannot prescribe for you or order from them on your behalf.</p><p>Products sold that way may come from the black market. They may:</p><ul><li>Contain the wrong ingredient, the wrong strength, or nothing at all</li><li>Be contaminated or not sterile</li><li>Come with third-party test results that are fake or belong to a different batch</li></ul>'
@@ -1195,7 +1216,7 @@ async function boot(){
   if(!ok){sb.from('program_patients').update({last_seen_at:new Date().toISOString()}).eq('id',p.data.id).then(function(){});pausedGate();return}
   PT=p.data;
   if(!(await load())){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
-  render();$('gate').classList.remove('on');
+  render();drawSave();$('gate').classList.remove('on');
   sb.from('program_patients').update({last_seen_at:new Date().toISOString()}).eq('id',PT.id).then(function(){});
   sb.from('program_activity').insert({patient_id:PT.id,event:'open'}).then(function(){});
 }
