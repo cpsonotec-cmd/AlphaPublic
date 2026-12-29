@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261228175553">
+<meta name="build" content="20261229193906">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -382,7 +382,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 /* Patient app. Doses are set by the clinic in program.html; patients only see and log their own (enforced by the database). */
 var sb=supabase.createClient("https://fmpgaggrxnuypvsqhfan.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtcGdhZ2dyeG51eXB2c3FoZmFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM2Mzk0NDEsImV4cCI6MjA5OTIxNTQ0MX0.7r6PW2BGOUWtNcZW87G6z_yE5VP3OhQuDQDccAcqK1k",{auth:{persistSession:true,autoRefreshToken:true,storageKey:"alphaprogram_auth"}});
 var ME=null,PT=null,DB=blank(),SHOWN_DAYS=370;
-var BOOK_URL="https://www.tebra.com/care/practice/alpha-performance-clinic-711114",VISIT_DAYS=30,ARRIVE_DAYS=7,EXPIRE_DAYS=90;   // a new bottle takes about a week to arrive
+var BOOK_URL="https://d2oe0ra32qx05a.cloudfront.net/?practiceKey=k_1_110150",VISIT_DAYS=30,ARRIVE_DAYS=7,EXPIRE_DAYS=90;   // a new bottle takes about a week to arrive
 function blank(){return {labs:[],follow:null,bottles:[],visits:{},supply:[],meds:[],logs:[],scans:[],reqs:[],refs:[]}}
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
@@ -1059,7 +1059,7 @@ function sourceSheet(){
 var OFFICE='6316750516';
 function askShow(h){$('askBox').innerHTML='<div class="inner">'+h+'<button class="btn quiet" onclick="closeAsk()">Cancel</button></div>';$('askBox').classList.add('on')}
 function bookAsk(){
-  askShow('<h3>Make an appointment</h3><p class="muted">How would you like to book?</p><a class="btn" data-go style="text-decoration:none" id="bkWeb" target="_blank" rel="noopener noreferrer" href="'+BOOK_URL+'">Book online</a><button class="btn ghost" id="bkCall">Call the office</button>');
+  askShow('<h3>Make an appointment</h3><p class="muted">How would you like to book?</p><a class="btn" data-go style="text-decoration:none" id="bkWeb" target="_blank" rel="noopener noreferrer" href="'+BOOK_URL+'">Book online</a><p class="cl" style="text-align:center;margin:2px 0 10px">When the page opens, tap <b>Returning patient</b> and choose your location.</p><button class="btn ghost" id="bkCall">Call the office</button>');
   $('bkWeb').onclick=function(){setTimeout(closeAsk,300)};$('bkCall').onclick=callAsk;
 }
 function callAsk(){
