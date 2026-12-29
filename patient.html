@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261229193906">
+<meta name="build" content="20261229194123">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1059,7 +1059,7 @@ function sourceSheet(){
 var OFFICE='6316750516';
 function askShow(h){$('askBox').innerHTML='<div class="inner">'+h+'<button class="btn quiet" onclick="closeAsk()">Cancel</button></div>';$('askBox').classList.add('on')}
 function bookAsk(){
-  askShow('<h3>Make an appointment</h3><p class="muted">How would you like to book?</p><a class="btn" data-go style="text-decoration:none" id="bkWeb" target="_blank" rel="noopener noreferrer" href="'+BOOK_URL+'">Book online</a><p class="cl" style="text-align:center;margin:2px 0 10px">When the page opens, tap <b>Returning patient</b> and choose your location.</p><button class="btn ghost" id="bkCall">Call the office</button>');
+  askShow('<h3>Make an appointment</h3><p class="muted">How would you like to book?</p><a class="btn" data-go style="text-decoration:none" id="bkWeb" target="_blank" rel="noopener noreferrer" href="'+BOOK_URL+'">Book online</a><p class="cl" style="text-align:center;margin:2px 0 10px">When the page opens, tap <b>Returning patient</b> and choose your location.</p><p class="cl" style="text-align:center;margin:2px 0 10px"><b>Can\'t find a time that works?</b> Please call the office and we can make time for you.</p><button class="btn ghost" id="bkCall">Call the office</button>');
   $('bkWeb').onclick=function(){setTimeout(closeAsk,300)};$('bkCall').onclick=callAsk;
 }
 function callAsk(){
