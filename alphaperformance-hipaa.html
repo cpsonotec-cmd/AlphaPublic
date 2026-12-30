@@ -11245,6 +11245,15 @@ window.startClinicApp = function(){
   }
   function openPPanel(){ $("scrim").classList.add("show"); $("pPanel").classList.add("show"); $("pPanel").setAttribute("aria-hidden","false"); }
   function closePPanel(){ $("scrim").classList.remove("show"); $("pPanel").classList.remove("show"); $("pPanel").setAttribute("aria-hidden","true"); applyPendingRemote(); }
+  // Client App Admin -> POS: set a client active or inactive (called by program-sync.js). Waits while a form is open.
+  window.__setClientActive=function(id, on, reason, detail){
+    if(window.__alphaReadOnly || panelOpen()) return "busy";
+    var p=findPatient(id); if(!p) return "missing";
+    if((p.active!==false)===!!on) return "same";
+    p.active=!!on; p.inactiveReason=on?"":(reason||"Other"); p.inactiveDetail=on?"":(detail||"");
+    if(window.__hipAudit) window.__hipAudit("patient_edit", id);
+    savePatients(); renderAll(); return "ok";
+  };
   function saveClient(){
     var name=$("pName").value.trim();
     if(!name){ $("pName").focus(); $("pName").style.borderColor="var(--red)"; toast("Name is required"); return; }
@@ -14280,6 +14289,6 @@ window.startClinicApp = function(){
   console.log('[sync-guard v1.2] active - pushes checked against cloud updated_at (self-trip fixed)');
 })();
 </script>
-<script src="program-sync.js?v=4"></script>
+<script src="program-sync.js?v=5"></script>
 </body>
 </html>
