@@ -519,7 +519,7 @@
   #acctLock,#acctLockNow,#acctLockIc{display:none!important}
   .act.act-confirm{background:#FEF3C7;color:#92400E}
   body.role-accountant #settingsBtn{display:none!important}
-  body.role-accountant .side-nav > .nav-link:not([data-view=fhome]):not([data-view=expenses]):not([data-view=cash]):not([data-view=gl]):not([data-view=coa]):not([data-view=freports]):not([data-view=timeclock]){display:none!important}
+  body.role-accountant .side-nav > .nav-link:not([data-view=fhome]):not([data-view=expenses]):not([data-view=cash]):not([data-view=gl]):not([data-view=coa]):not([data-view=freports]):not([data-view=timeclock]):not([data-view=teamnotes]){display:none!important}
   .dp-box{background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:12px}.dp-what{font-size:17px;font-weight:800;margin-bottom:4px}.dp-why{font-size:14px}.dp-line{display:flex;gap:10px;align-items:center;font-size:14px}.dp-line span{flex:1}
   .bk-ent{margin-bottom:10px}.bk-h{font-weight:800;font-size:13px;margin-bottom:4px}.bk-bad,.bk-warn,.bk-ok{font-size:13px;padding:6px 9px;border-radius:8px;margin-bottom:4px}.bk-bad{background:#FEF2F2;color:#991B1B}.bk-warn{background:#FFFBEB;color:#92400E}.bk-ok{background:#F0FDF4;color:#166534}
   .p-inact-banner{align-items:center;gap:10px;background:#F3F4F6;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:14px;font-size:14px;font-weight:600}.p-inact-banner span{flex:1}
@@ -1464,6 +1464,11 @@
 @media(max-width:640px){.sc-cd{min-height:70px;font-size:9.5px;padding:3px}.sc-sh small{display:none}}
 .sr-days{display:flex;flex-wrap:wrap;gap:6px 14px}.sr-days label{display:flex;gap:4px;align-items:center;font-size:14px}
 .pch-note{font-size:12px;color:var(--ink-2,#444);margin:-2px 0 6px 0;white-space:pre-wrap;background:rgba(0,0,0,.03);border-radius:6px;padding:4px 8px}
+.tn-badge{background:var(--red,#DC2626);color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px;margin-left:auto}
+.tn-pop{display:none;position:fixed;inset:0;background:rgba(15,18,25,.55);z-index:100050;align-items:flex-start;justify-content:center;padding:10vh 16px;overflow:auto}.tn-pop.show{display:flex}
+.tn-box{background:var(--card,#fff);border-radius:16px;max-width:560px;width:100%;padding:20px 20px 14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}.tn-box h3{margin:0 0 4px}.tn-sub{margin:0 0 12px;font-size:13px;color:var(--muted,#667)}
+.tn-card{border:1px solid var(--line,#e3e3e3);border-left:4px solid var(--red,#DC2626);border-radius:10px;padding:10px 12px;margin-bottom:10px}.tn-text{font-size:15px;line-height:1.45}.tn-meta{font-size:12px;color:var(--muted,#667);margin-top:4px}.tn-acts{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}.tn-foot{text-align:center}
+.tn-to{display:flex;flex-wrap:wrap;gap:6px 16px}.tn-to label{display:flex;gap:5px;align-items:center;font-size:14px}
 </style>
 <style id="hipStyles">
   #hipGate{position:fixed;inset:0;z-index:9000;background:linear-gradient(160deg,#0E1420,#182233);display:none;align-items:center;justify-content:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top));overflow:auto}
@@ -1561,6 +1566,7 @@
       </div>
     </div>
     <nav class="side-nav" id="nav">
+      <a class="nav-link" data-view="teamnotes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Team notes</span><span class="tn-badge" id="tnBadge" style="display:none"></span></a>
       <a class="nav-link" data-view="timeclock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Time clock / Schedule</span></a>
       <a class="nav-link active" data-view="patients"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg><span>Clients</span></a>
       <a class="nav-link" data-view="members"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 12l2 2 4-4"/></svg><span>Memberships</span></a>
@@ -2035,6 +2041,8 @@
   <div id="orderView" style="display:none"><div id="orderPage"></div></div>
   <div id="creditsView" style="display:none"><div id="creditsPage"></div></div>
   <div id="timeclockView" style="display:none"><div id="timeclockPage"></div></div>
+  <div id="teamnotesView" style="display:none"><div id="teamnotesPage"></div></div>
+  <div id="tnPop" class="tn-pop"></div>
   <div id="promosView" style="display:none">
     <div class="rep-card"><div class="inv-statgrid" id="prStats"></div></div>
     <div class="rep-card">
@@ -6081,6 +6089,7 @@ window.startClinicApp = function(){
 
   // ---------- view switching ----------
   var PAGE_META={
+    teamnotes:["Team notes","Reminders for and from the team"],
     timeclock:["Time clock / Schedule","Clock in and out, your hours and the schedule"],
     patients:["Clients","Your client book"],
     members:["Memberships","Recurring members & revenue"],
@@ -6117,6 +6126,7 @@ window.startClinicApp = function(){
     $("orderView").style.display = v==="ordering" ? "block" : "none";
     $("creditsView").style.display = v==="credits" ? "block" : "none";
     $("timeclockView").style.display = v==="timeclock" ? "block" : "none";
+    $("teamnotesView").style.display = v==="teamnotes" ? "block" : "none";
     $("booksView").style.display = ACCT_VIEWS[v] ? "block" : "none";
     Array.prototype.forEach.call(document.querySelectorAll(".nav-link"),function(b){
       b.classList.toggle("active", b.getAttribute("data-view")===v);
@@ -6136,6 +6146,7 @@ window.startClinicApp = function(){
     if(v==="ordering") renderOrdering();
     if(v==="credits") renderCredits();
     if(v==="timeclock") renderTimeClock();
+    if(v==="teamnotes") renderTeamNotes();
     if(ACCT_VIEWS[v]) renderAccounting(v);
     updateAddButton();
     window.scrollTo(0,0);
@@ -8943,6 +8954,79 @@ window.startClinicApp = function(){
     if(window.__hipAudit) window.__hipAudit("cash_card_log_export", kind+" "+L.range.from+" to "+L.range.to);
   }
   window.__dclBuild=dclBuild; window.__dclSplit=dclSplit; window.__dclCash=dclCash;
+  // ---------- Team notes (31 Dec 2026) ----------
+  // Leave a reminder for one person, several, or everyone. When they are signed in to the POS it pops up and must be
+  // handled: Done (clears it) or Save for later (it comes back at their next sign-in). Everyone can review new, saved,
+  // done and sent notes. Stored one note per record so it syncs between devices.
+  if(!window.__sessionStart) window.__sessionStart=Date.now();
+  var TN_KEY="alphaperf_teamnotes", tnTab="new", tnLaterShown={}, tnPopOpen=false;
+  function tnAll(){ return (load(TN_KEY,[])||[]).filter(function(n){ return n && n.id && !n.deleted; }); }
+  function tnRaw(){ return load(TN_KEY,[])||[]; }
+  function tnSave(a){ store.set(TN_KEY, JSON.stringify(a)); }
+  function tnMe(){ return window.__curStaff?window.__curStaff():null; }
+  function tnFor(n, email){ return (n.to==="all" && n.from!==email) || (Array.isArray(n.to) && n.to.indexOf(email)>=0); }
+  function tnState(n, email){ var s=(n.st||{})[email]; return s?s.s:"new"; }
+  function tnShowFrom(n){ return !n.showOn || n.showOn<=todayISO(); }
+  function tnMine(email){ return tnAll().filter(function(n){ return tnFor(n, email) && tnShowFrom(n); }); }
+  function tnCounts(email){ var c={"new":0, later:0, done:0}; tnMine(email).forEach(function(n){ c[tnState(n,email)]=(c[tnState(n,email)]||0)+1; }); return c; }
+  function tnWhen(iso){ var d=new Date(iso); return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "+d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}); }
+  function tnToLbl(n){ if(n.to==="all") return "Everyone"; return (n.toNames||n.to||[]).join(", "); }
+  function tnSet(id, email, state){ var a=tnRaw(), n=a.filter(function(x){ return x.id===id; })[0]; if(!n) return; (n.st=n.st||{})[email]={s:state, at:new Date().toISOString()}; tnSave(a);
+    if(window.__hipAudit) window.__hipAudit("team_note_"+state, id); }
+  function tnBadge(){ var me=tnMe(), el=$("tnBadge"); if(!el) return; var c=me?tnCounts(me.email):{"new":0,later:0}; var n=c["new"]+c.later; el.textContent=n?String(n):""; el.style.display=n?"":"none"; }
+  // the reminder pop-up: shows new notes, and saved-for-later ones once per sign-in
+  function tnCheck(){
+    try{
+      tnBadge(); var me=tnMe(); if(!me || tnPopOpen) return;
+      if($("hipGate") && $("hipGate").classList.contains("show")) return;
+      if($("gcModal") && $("gcModal").classList.contains("show")) return;
+      var k=me.email+"|"+(window.__sessionStart||""), list=tnMine(me.email).filter(function(n){ var s=tnState(n, me.email); return s==="new" || (s==="later" && !tnLaterShown[k+"|"+n.id]); });
+      if(!list.length) return; tnPop(list, me, k);
+    }catch(e){ console.error("[team notes]", e); }
+  }
+  function tnPop(list, me, k){
+    tnPopOpen=true; list.sort(function(a,b){ return a.at.localeCompare(b.at); });
+    var el=$("tnPop"); el.innerHTML='<div class="tn-box" role="dialog" aria-modal="true"><h3>Reminders for you, '+esc((me.name||"").split(" ")[0])+'</h3><p class="tn-sub">Mark each one Done, or Save for later and it will come back next time you sign in.</p><div id="tnPopList">'+
+      list.map(function(n){ return '<div class="tn-card" data-tnc="'+esc(n.id)+'"><div class="tn-text">'+esc(n.text).replace(/\n/g,"<br>")+'</div><div class="tn-meta">From '+esc(n.fromName||n.from)+' \u00b7 '+tnWhen(n.at)+(tnState(n,me.email)==="later"?' \u00b7 saved for later':'')+(n.to==="all"?' \u00b7 to everyone':'')+'</div><div class="tn-acts"><button class="btn-ghost tc-sm" type="button" data-tnl="'+esc(n.id)+'">Save for later</button><button class="btn-primary tc-sm" type="button" data-tnd="'+esc(n.id)+'">Done, clear it</button></div></div>'; }).join("")+
+      '</div><div class="tn-foot"><button type="button" class="tc-link" id="tnPopAll">See all team notes</button></div></div>';
+    el.classList.add("show");
+    function left(){ return el.querySelectorAll("[data-tnc]").length; }
+    function finish(id){ var c=el.querySelector('[data-tnc="'+id+'"]'); if(c) c.remove(); tnLaterShown[k+"|"+id]=1; tnBadge(); if(!left()){ el.classList.remove("show"); el.innerHTML=""; tnPopOpen=false; if(activeView==="teamnotes") renderTeamNotes(); } }
+    Array.prototype.forEach.call(el.querySelectorAll("[data-tnd]"),function(b){ b.onclick=function(){ var id=b.getAttribute("data-tnd"); tnSet(id, me.email, "done"); finish(id); }; });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-tnl]"),function(b){ b.onclick=function(){ var id=b.getAttribute("data-tnl"); tnSet(id, me.email, "later"); finish(id); }; });
+    $("tnPopAll").onclick=function(){ list.forEach(function(n){ if(tnState(n, me.email)==="new") tnSet(n.id, me.email, "later"); tnLaterShown[k+"|"+n.id]=1; }); el.classList.remove("show"); el.innerHTML=""; tnPopOpen=false; switchView("teamnotes"); };
+  }
+  function renderTeamNotes(){
+    var pg=$("teamnotesPage"); if(!pg) return; var me=tnMe(); if(!me){ pg.innerHTML='<div class="rep-card">Sign in to see team notes.</div>'; return; }
+    var c=tnCounts(me.email), sent=tnAll().filter(function(n){ return n.from===me.email; }), staff=(window.__staffList?window.__staffList():[]).filter(function(s){ return s.email!==me.email; });
+    var tabs=[["new","New",c["new"]],["later","Saved for later",c.later],["done","Done",c.done],["sent","Sent by me",sent.length]].concat(tcAdmin()?[["allnotes","All notes (managers)",tnAll().length]]:[]);
+    var list=tnTab==="sent"?sent:tnTab==="allnotes"?tnAll():tnMine(me.email).filter(function(n){ return tnState(n, me.email)===tnTab; });
+    list=list.slice().sort(function(a,b){ return b.at.localeCompare(a.at); });
+    var h='<div class="rep-card"><h3 class="rep-h">Leave a note for the team</h3>'+
+      '<div class="pos-field"><label>For</label><div class="tn-to"><label><input type="checkbox" id="tnAllTo"> Everyone</label>'+staff.map(function(s, i){ return '<label><input type="checkbox" data-tnto="'+i+'"> '+esc(s.name)+'</label>'; }).join("")+'</div></div>'+
+      '<div class="pos-field"><label>Note</label><textarea id="tnText" rows="3" maxlength="1000" placeholder="e.g. Call Fred about his refill, and clock in when you get here"></textarea></div>'+
+      '<div class="gc-row2"><div class="pos-field"><label>Show it starting (optional)</label><input type="date" id="tnOn" min="'+todayISO()+'"></div><div class="pos-field"><label>&nbsp;</label><button class="btn-primary" id="tnSend" type="button">Leave note</button></div></div><div class="sub-err" id="tnErr"></div></div>';
+    h+='<div class="rep-card"><div class="tc-seg">'+tabs.map(function(t){ return '<button type="button" data-tntab="'+t[0]+'" class="'+(tnTab===t[0]?'on':'')+'">'+t[1]+' ('+t[2]+')</button>'; }).join("")+'</div>'+
+      (list.length?list.map(function(n){ var mine=tnTab!=="sent" && tnTab!=="allnotes", st=n.st||{};
+        var who=(n.to==="all"?(window.__staffList?window.__staffList():[]).map(function(s){ return s.email; }).filter(function(e){ return e!==n.from; }):(n.to||[])).map(function(e){ var x=(window.__staffList?window.__staffList():[]).filter(function(s){ return s.email===e; })[0]; var s=st[e]; return esc(x?x.name:e)+': '+(s?(s.s==="done"?'<span class="tc-ok">done '+tnWhen(s.at)+'</span>':'saved for later'):'not seen'); }).join(" \u00b7 ");
+        return '<div class="tn-card"><div class="tn-text">'+esc(n.text).replace(/\n/g,"<br>")+'</div><div class="tn-meta">From '+esc(n.fromName||n.from)+' to '+esc(tnToLbl(n))+' \u00b7 '+tnWhen(n.at)+(n.showOn&&n.showOn>todayISO()?' \u00b7 shows from '+esc(n.showOn):'')+'</div>'+
+          (mine?'<div class="tn-acts">'+(tnTab!=="done"?'<button class="btn-primary tc-sm" type="button" data-tnd2="'+esc(n.id)+'">Done, clear it</button>':'<button class="btn-ghost tc-sm" type="button" data-tnre="'+esc(n.id)+'">Move back to new</button>')+(tnTab==="new"?' <button class="btn-ghost tc-sm" type="button" data-tnl2="'+esc(n.id)+'">Save for later</button>':'')+'</div>':
+           '<div class="tn-meta">'+who+'</div>'+((n.from===me.email||tcAdmin())?'<div class="tn-acts"><button class="btn-ghost tc-sm tc-del" type="button" data-tndel="'+esc(n.id)+'">Delete note</button></div>':''))+'</div>'; }).join(""):'<div class="fs-none">No notes here.</div>')+'</div>';
+    pg.innerHTML=h;
+    $("tnAllTo").onchange=function(){ Array.prototype.forEach.call(document.querySelectorAll("[data-tnto]"),function(x){ x.disabled=$("tnAllTo").checked; }); };
+    $("tnSend").onclick=function(){ var txt=($("tnText").value||"").trim(), all=$("tnAllTo").checked, to=[], names=[];
+      Array.prototype.forEach.call(document.querySelectorAll("[data-tnto]"),function(x){ if(x.checked){ var s=staff[+x.getAttribute("data-tnto")]; to.push(s.email); names.push(s.name); } });
+      if(!all && !to.length){ $("tnErr").textContent="Choose who the note is for."; return; } if(txt.length<2){ $("tnErr").textContent="Write the note."; return; }
+      var a=tnRaw(); a.push({id:"tn"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), to:all?"all":to, toNames:all?null:names, text:txt, from:me.email, fromName:me.name, at:new Date().toISOString(), showOn:$("tnOn").value||null, st:{}}); tnSave(a);
+      if(window.__hipAudit) window.__hipAudit("team_note_left", all?"everyone":names.join(", "));
+      toast("Note left for "+(all?"everyone":names.join(", "))); tnTab="sent"; renderTeamNotes(); tnBadge(); };
+    Array.prototype.forEach.call(pg.querySelectorAll("[data-tntab]"),function(b){ b.onclick=function(){ tnTab=b.getAttribute("data-tntab"); renderTeamNotes(); }; });
+    Array.prototype.forEach.call(pg.querySelectorAll("[data-tnd2]"),function(b){ b.onclick=function(){ tnSet(b.getAttribute("data-tnd2"), me.email, "done"); renderTeamNotes(); tnBadge(); }; });
+    Array.prototype.forEach.call(pg.querySelectorAll("[data-tnl2]"),function(b){ b.onclick=function(){ var id=b.getAttribute("data-tnl2"); tnSet(id, me.email, "later"); tnLaterShown[me.email+"|"+(window.__sessionStart||"")+"|"+id]=1; renderTeamNotes(); tnBadge(); }; });
+    Array.prototype.forEach.call(pg.querySelectorAll("[data-tnre]"),function(b){ b.onclick=function(){ tnSet(b.getAttribute("data-tnre"), me.email, "new"); tnLaterShown[me.email+"|"+(window.__sessionStart||"")+"|"+b.getAttribute("data-tnre")]=1; renderTeamNotes(); tnBadge(); }; });
+    Array.prototype.forEach.call(pg.querySelectorAll("[data-tndel]"),function(b){ b.onclick=function(){ var a=tnRaw(), n=a.filter(function(x){ return x.id===b.getAttribute("data-tndel"); })[0]; if(!n) return; n.deleted=true; n.deletedBy=me.email; n.deletedAt=new Date().toISOString(); tnSave(a); toast("Note deleted"); renderTeamNotes(); tnBadge(); }; });
+  }
+  setInterval(tnCheck, 4000); setTimeout(tnCheck, 1500);
   // ---------- Time clock (23 Dec 2026) ----------
   // Everyone can open it. A person clocks in or out with their own app password (the signed-in user needs none),
   // choosing where and for which company they are working. They can set the time up to 15 minutes either side of
@@ -12770,7 +12854,8 @@ window.startClinicApp = function(){
     "alphaperf_regprod_alpha":{k:"rpa",t:"arr",label:"Alpha products"},
     "alphaperf_inventory":{k:"inv",t:"obj",label:"stock counts"},
     "alphaperf_timeclock":{k:"tc",t:"arr",label:"time clock shifts"},
-    "alphaperf_schedule":{k:"sc",t:"arr",label:"scheduled shifts"}
+    "alphaperf_schedule":{k:"sc",t:"arr",label:"scheduled shifts"},
+    "alphaperf_teamnotes":{k:"tn",t:"arr",label:"team notes"}
   };
   var REC_BY_KIND={}; Object.keys(REC_COLS).forEach(function(key){ REC_BY_KIND[REC_COLS[key].k]=key; });
   var REC_TABLE="workspace_records", REC_URL=SYNC_URL+"/rest/v1/workspace_records";
@@ -13874,7 +13959,7 @@ window.startClinicApp = function(){
   function isAdmin(){ return curUser && curUser.role==="Admin"; }
   // Accountant (15 Dec 2026): the accounting screens only (Home summary, Expenses, Cash & deposits, General ledger,
   // Chart of accounts, Reports). No register, clients, items, ordering, promotions or other clinical screens.
-  var ACCOUNTANT_VIEWS={fhome:1, expenses:1, cash:1, gl:1, coa:1, freports:1, timeclock:1};
+  var ACCOUNTANT_VIEWS={fhome:1, expenses:1, cash:1, gl:1, coa:1, freports:1, timeclock:1, teamnotes:1};
   function isAccountant(){ return !!(curUser && curUser.role==="Accountant"); }
   window.__roleAllowed=function(v){ return !isAccountant() || !!ACCOUNTANT_VIEWS[v]; };
   window.__isAccountant=isAccountant;
