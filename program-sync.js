@@ -65,6 +65,16 @@
       var u=await client.from("program_pos_tasks").update({applied_at:new Date().toISOString(),result:res}).eq("id",k.id); if(u.error) throw u.error; }
   }
 
+  /* contact notes saved in the Client App Admin go into the client's contact history in the POS */
+  async function applyContacts(){
+    if(typeof window.__addClientContact!=="function") return;
+    var r=await client.from("program_contacts").select("id,who,at,contacted_on,how,result,note,follow_up_on,by_email").is("pos_copied_at",null).neq("how","status").order("at").limit(200); if(r.error) throw r.error;
+    for(var i=0;i<(r.data||[]).length;i++){ var k=r.data[i]; if(!(window.__curEmail && window.__curEmail())) return;
+      var res=/^p:/.test(k.who||"")?"not in the POS":window.__addClientContact(k.who,{date:k.contacted_on||String(k.at).slice(0,10), how:k.how, result:k.result, note:k.note, followUp:k.follow_up_on, by:(k.by_email||"").split("@")[0], ext:k.id});
+      if(res==="busy") return;   // someone has a form open: next minute
+      var u=await client.from("program_contacts").update({pos_copied_at:new Date().toISOString(), pos_result:res}).eq("id",k.id); if(u.error) throw u.error; }
+  }
+
   async function run(){
     if(busy || !(window.__curEmail && window.__curEmail())) return;
     var signedIn=false; try{ signedIn=!!localStorage.getItem(AUTH); }catch(e){}
@@ -76,7 +86,7 @@
       if(!client) client=(await loadLib()).createClient(URL_,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:AUTH}});
       var s=(await client.auth.getSession()).data.session; if(!s) return;
       var st=await client.from("program_staff").select("user_id").eq("user_id",s.user.id).maybeSingle(); if(st.error||!st.data) return;
-      await applyTasks(); patients=parse("alphaperf_patients",[]);
+      await applyTasks(); await applyContacts(); patients=parse("alphaperf_patients",[]);
       var enrolled={}; (await all(function(){ return client.from("program_patients").select("client_id").not("client_id","is",null).order("id"); })).forEach(function(r){ enrolled[r.client_id]=1; });
       if(!primed){ (await all(function(){ return client.from("program_clinic").select("*").order("client_id"); })).forEach(function(r){ last[r.client_id]=sig(r); }); primed=true; }
       var now=new Date(), cut=new Date(); cut.setDate(cut.getDate()-WINDOW_DAYS); var tcut=new Date(); tcut.setDate(tcut.getDate()-180);   // testosterone: also catch people who stopped paying

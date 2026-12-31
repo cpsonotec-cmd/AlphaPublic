@@ -1463,6 +1463,7 @@
 .sc-sh.me{box-shadow:0 0 0 1.5px var(--good-deep,#1f8a5b) inset}.sc-sh.cover{background:rgba(230,140,0,.16)}.sc-sh i{color:#a65f00;font-style:normal;font-weight:600}
 @media(max-width:640px){.sc-cd{min-height:70px;font-size:9.5px;padding:3px}.sc-sh small{display:none}}
 .sr-days{display:flex;flex-wrap:wrap;gap:6px 14px}.sr-days label{display:flex;gap:4px;align-items:center;font-size:14px}
+.pch-note{font-size:12px;color:var(--ink-2,#444);margin:-2px 0 6px 0;white-space:pre-wrap;background:rgba(0,0,0,.03);border-radius:6px;padding:4px 8px}
 </style>
 <style id="hipStyles">
   #hipGate{position:fixed;inset:0;z-index:9000;background:linear-gradient(160deg,#0E1420,#182233);display:none;align-items:center;justify-content:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top));overflow:auto}
@@ -11182,7 +11183,7 @@ window.startClinicApp = function(){
     if(!log.length){ el.innerHTML=""; return; }
     var OUT={appt:"made an appointment", soon:"will come back soon", noanswer:"no answer", replied:"replied", cold:"moved to inactive lead"};
     el.innerHTML='<div class="pch-h">Reached out '+log.length+' time'+(log.length===1?'':'s')+'</div>'+log.slice().reverse().map(function(c){ var d=parseISO(c.date);
-      return '<div class="pch-row"><span>'+(d?fmtDate(d):esc(c.date||""))+'</span><span>'+esc(c.method||"Contact")+(c.outcome?' \u00b7 '+esc(OUT[c.outcome]||c.outcome):'')+(c.apptDate?' ('+esc(fmtDate(parseISO(c.apptDate)))+')':'')+'</span></div>'; }).join(""); }
+      return '<div class="pch-row"><span>'+(d?fmtDate(d):esc(c.date||""))+'</span><span>'+esc(c.method||"Contact")+(c.outcome?' \u00b7 '+esc(OUT[c.outcome]||c.outcome):'')+(c.apptDate?' ('+esc(fmtDate(parseISO(c.apptDate)))+')':'')+(c.result&&!OUT[c.outcome]?' \u00b7 '+esc(c.result):'')+(c.by?' \u00b7 '+esc(c.by):'')+(c.followUp?' \u00b7 call back '+esc(fmtDate(parseISO(c.followUp))):'')+'</span></div>'+(c.note?'<div class="pch-note">'+esc(c.note)+'</div>':''); }).join(""); }
   function syncContactLog(p){
     if(!p.lastContact) return;
     var log=p.contactLog=(p.contactLog||[]), last=log[log.length-1];
@@ -11253,6 +11254,20 @@ window.startClinicApp = function(){
     p.active=!!on; p.inactiveReason=on?"":(reason||"Other"); p.inactiveDetail=on?"":(detail||"");
     if(window.__hipAudit) window.__hipAudit("patient_edit", id);
     savePatients(); renderAll(); return "ok";
+  };
+  // Client App Admin -> POS: a contact note (date, how, what happened, note) goes into the client's contact history.
+  window.__addClientContact=function(id, e){
+    if(window.__alphaReadOnly || panelOpen()) return "busy";
+    var p=findPatient(id); if(!p) return "missing"; e=e||{};
+    var log=p.contactLog=(p.contactLog||[]); if(e.ext && log.some(function(c){ return c.ext===e.ext; })) return "same";
+    var HOW={call:"Call", text:"Text", email:"Email", "in person":"In person"};
+    var OUT={"Booked a visit":"appt", "No answer":"noanswer", "Spoke with them":"replied", "Will call us back":"soon"};
+    var d=/^\d{4}-\d{2}-\d{2}$/.test(e.date||"")?e.date:todayISO();
+    var c={date:d, method:HOW[e.how]||e.how||"", outcome:OUT[e.result]||"", result:e.result||"", note:e.note||"", followUp:e.followUp||"", by:e.by||"", ext:e.ext||"", from:"Client App Admin"};
+    log.push(c); log.sort(function(a,b){ return (a.date||"").localeCompare(b.date||""); }); if(log.length>200) p.contactLog=log.slice(-200);
+    if(!p.lastContact || d>=p.lastContact){ p.lastContact=d; p.lastContactMethod=c.method; p.contactOutcome=c.outcome; }
+    if(window.__hipAudit) window.__hipAudit("client_contacted", id);
+    savePatients(); try{ renderAll(); }catch(x){} return "ok";
   };
   function saveClient(){
     var name=$("pName").value.trim();
