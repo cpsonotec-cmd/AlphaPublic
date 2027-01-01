@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261230152958">
+<meta name="build" content="20270101011457">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -230,6 +230,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
 .srccard{background:#15181D;color:#fff;border-radius:16px;border-top:5px solid #EF4040;padding:16px 18px;margin-bottom:12px}.srccard .k{color:#FF7A7A;font-size:12.5px;font-weight:700}.srccard h3{margin:4px 0 8px;font-size:20px;color:#fff}.srccard p{margin:0 0 8px;font-size:15px;line-height:1.45;color:#E4E7EB}.srccard .btn{margin-top:6px}
 .src h4{margin:16px 0 4px;font-size:16px}#sheet .src p,.src li{font-size:15px;font-weight:400;line-height:1.5}#sheet .src p{margin:4px 0}.src ul{margin:4px 0;padding-left:20px}.src .warn{background:#FDECEC;color:#8E1B1B;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:15px;line-height:1.45}
 .savebar{display:flex;align-items:center;background:#fff;color:#15181D;border:1px solid #D9DDE3;border-radius:14px;margin:12px 0}.savebar .m{flex:1;text-align:left;background:none;border:0;padding:13px 14px;font:inherit;font-size:13.5px;font-weight:400;color:inherit}.savebar .m b{display:block;font-size:15px;font-weight:700}.savebar .x{background:none;border:0;width:48px;height:48px;font-size:24px;color:#5B636E}.steps{margin:6px 0;padding-left:22px}.src .steps li{margin:10px 0}
+#terms{display:none;position:fixed;inset:0;z-index:101;background:#E7E9EC;overflow:auto;-webkit-overflow-scrolling:touch}#terms.on{display:block}.tbox{max-width:680px;margin:0 auto;padding:22px 18px 40px;color:#15181D}.tbox h2{margin:14px 0 4px;font-size:25px}.tbox h3{margin:18px 0 8px;font-size:17px}.strongbox{background:#FDECEC;color:#8E1B1B;border-left:5px solid #EF4040;border-radius:12px;padding:13px 14px;font-size:15.5px;line-height:1.45;margin:12px 0}.tbody{background:#fff;border-radius:14px;padding:6px 16px 14px;font-size:15px;line-height:1.5}.tbody h4{margin:16px 0 4px;font-size:15.5px}.tbody p,#sheet .tbody p{margin:6px 0;font-size:15px;font-weight:400;line-height:1.5;color:#15181D}.tbody .strong,#sheet .tbody .strong{font-weight:700}.tbody ul{margin:6px 0;padding-left:20px}.tbody li{margin:4px 0;font-weight:400}.tchk{display:flex;gap:12px;align-items:flex-start;background:#fff;border-radius:12px;padding:13px 14px;margin:8px 0;font-size:15px;font-weight:400;line-height:1.45;color:#15181D;text-transform:none;letter-spacing:0}.tchk input{width:22px;height:22px;flex:none;margin:0}.refonly{font-size:13px;color:#5B636E;margin:8px 2px 4px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -258,6 +259,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   <div id="nextshot"></div>
   <div class="sechead"><h2>Due today</h2></div>
   <div id="dueList"></div>
+  <p class="refonly">For reference only. Always check your pharmacy label, your dose and your syringe before you take anything.</p>
   <div id="missed"></div>
   <button type="button" class="srcbar" onclick="sourceSheet()"><span><b>Know where your medication comes from</b>Avoid anything labeled "research use only"</span><i>›</i></button>
   <a class="btn quiet" style="text-decoration:none" id="bookToday" target="_blank" rel="noopener noreferrer">Make an appointment</a>
@@ -333,6 +335,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   <div class="sechead"><h2>Settings</h2></div>
   <button class="btn quiet" style="margin-top:0" onclick="pwSheet()">Change password</button>
   <button class="btn quiet" onclick="providerReport()">Open visit summary (print / PDF)</button>
+  <button class="btn quiet" onclick="myAgreement()">View my signed agreement</button>
   <button class="btn quiet" id="saveBtn" onclick="saveSheet()">Save this app to your phone</button>
   <button class="btn quiet" onclick="signOut()">Sign out</button>
   <div class="sechead"><h2>Clinic</h2></div>
@@ -375,6 +378,7 @@ nav button:focus-visible,button:focus-visible{outline:2px solid var(--red);outli
   </div>
   <button class="btn ghost" id="gateOut" style="display:none;color:#fff;border-color:#39414D" onclick="hardOut()">Sign out</button>
 </div></div>
+<div id="terms"></div>
 <div class="sheet" id="askBox" onclick="if(event.target===this)closeAsk()"></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
@@ -1143,6 +1147,33 @@ function providerReport(){
    +sortedScans().map(function(x){return '<tr><td>'+x.date+'</td><td>'+esc(SCAN.filter(function(m){return x[m.k]}).map(function(m){return m.n+' '+x[m.k]+(m.u?' '+m.u:'')}).join(' · '))+'</td></tr>'}).join('')+'</table><h2>Lab results</h2><table><tr><th>Date</th><th>Results</th></tr>'+DB.labs.slice(0,6).map(function(p){return '<tr><td>'+p.drawn_on+(p.source==='patient'?'<br>(patient entered)':'')+'</td><td>'+esc(labTests().filter(function(t){return (p.results||{})[t[0]]}).map(function(t){var x=p.results[t[0]];return t[1]+' '+x.v+' '+t[2]+(x.f?' ('+(x.f==='H'?'high':'low')+')':'')}).concat(p.other||[]).join(' · '))+'</td></tr>'}).join('')+'</table><h2>Doses not taken (last 30 days)</h2><p>'+(esc(miss.join(' · '))||'None recorded.')+'</p><p style="margin-top:26px;color:#6B7280;font-size:11px">Patient-reported data. Alpha Performance · 631-675-0516</p></body></html>');
   w.document.close();setTimeout(function(){w.print()},400);
 }
+/* ---------- agreement: nobody uses the app until they sign the current version ---------- */
+function termsHtml(b){var h='',ul=false;String(b).split('\n').forEach(function(l){l=l.trim();var li=l.indexOf('- ')===0;if(ul&&!li){h+='</ul>';ul=false}if(!l)return;
+  if(li){if(!ul){h+='<ul>';ul=true}h+='<li>'+esc(l.slice(2))+'</li>'}else if(l.indexOf('## ')===0)h+='<h4>'+esc(l.slice(3))+'</h4>';else if(l.indexOf('!!')===0)h+='<p class="strong">'+esc(l.slice(2))+'</p>';else h+='<p>'+esc(l)+'</p>'});return h+(ul?'</ul>':'')}
+/* one signed copy, ready to print or save as PDF */
+function printAgreement(a){
+  var w=window.open('','_blank');if(!w){toast('Allow pop-ups to open the signed copy');return}
+  w.document.write('<html><head><meta charset="utf-8"><title>Signed agreement</title><style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#15181D;margin:32px;font-size:12.5px;line-height:1.45}h1{font-size:18px}h4{margin:14px 0 4px;font-size:13px}p{margin:4px 0}.strong{font-weight:700}table{border-collapse:collapse;margin-top:10px}td{padding:5px 14px 5px 0;vertical-align:top}.sig{border-top:3px solid #EF4040;margin-top:22px;padding-top:10px;page-break-inside:avoid}</style></head><body><h1>'+esc(a.title)+'</h1><p>Version '+a.version+'</p>'+termsHtml(a.body)
+    +'<div class="sig"><h1>Signed electronically</h1><p><b>Checked and agreed:</b></p><ul>'+(a.checks||[]).map(function(c){return '<li>'+esc(c)+'</li>'}).join('')+'</ul><table>'+[['Signed name',a.signed_name],['Name on file',a.name_on_file],['Login email',a.email],['Date and time',new Date(a.agreed_at).toLocaleString(undefined,{dateStyle:'long',timeStyle:'long'})],['Internet address',a.ip],['Device',a.device],['Record number',a.id],['Document fingerprint',a.body_hash]].map(function(r){return '<tr><td><b>'+r[0]+'</b></td><td>'+esc(r[1]||'Not recorded')+'</td></tr>'}).join('')+'</table></div></body></html>');
+  w.document.close();setTimeout(function(){w.print()},400);
+}
+var TERMS_CHECKS=['I will check the label, my dose and the amount in my syringe every time. If the App does not match, I will not take the dose until I call.','I understand the App is for reference only and may contain mistakes.','I have read and agree to the assumption of risk, release and hold harmless in section 9.','I am at least 18 and agree to sign electronically.'];
+function termsGate(t){
+  $('gate').classList.add('on');PAUSED=false;
+  $('terms').innerHTML='<div class="tbox"><div class="brand" style="font-size:20px;color:#15181D">Alpha<em>Performance</em></div><h2>Please read and agree</h2><p class="muted">You need to do this once before you use the app, and again if it changes.</p><div class="strongbox"><b>Always double check your dose.</b> The app is for reference only and can be wrong. Your pharmacy label and your clinician come first.</div><h3>'+esc(t.title)+'</h3><div class="tbody">'+termsHtml(t.body)+'</div>'
+    +'<h3>Check each box</h3>'+TERMS_CHECKS.map(function(c,i){return '<label class="tchk"><input type="checkbox" data-tc="'+i+'"><span>'+esc(c)+'</span></label>'}).join('')
+    +'<label for="tName">Type your full name to sign</label><input id="tName" autocomplete="name" maxlength="120"><p class="muted">Date: '+new Date().toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})+'. We save a copy of what you signed. You can open it anytime under More.</p><p id="tErr" role="alert" style="color:#B42323;font-weight:700"></p><button class="btn" id="tYes">I agree and sign</button><button class="btn ghost" id="tNo">I do not agree</button><p class="muted">Questions, or need your dose now? Call 631-675-0516. In an emergency call 911. You can still be a patient without using the app.</p></div>';
+  $('terms').classList.add('on');$('terms').scrollTop=0;
+  $('tNo').onclick=function(){ask('Without agreeing you cannot use the app. You can still get care and your dose information by calling 631-675-0516. Sign out?',function(){$('terms').classList.remove('on');hardOut()},'Sign out')};
+  $('tYes').onclick=async function(){
+    var n=$('tName').value.trim().replace(/\s+/g,' '),all=[].every.call($('terms').querySelectorAll('[data-tc]'),function(c){return c.checked});
+    if(!all){$('tErr').textContent='Check every box first.';return}if(!/\S+ \S+/.test(n)){$('tErr').textContent='Type your full first and last name.';return}
+    this.disabled=true;$('tErr').textContent='';var r;try{r=await sb.rpc('program_agree',{p_version:t.version,p_hash:t.hash,p_name:n,p_checks:TERMS_CHECKS})}catch(x){r={error:x}}
+    if(r.error||!r.data){this.disabled=false;$('tErr').textContent=r.error&&/updated|full first|every box/i.test(r.error.message||'')?r.error.message:'Not saved. Check your connection and try again.';return}
+    $('terms').classList.remove('on');$('terms').innerHTML='';boot()};
+}
+async function myAgreement(){var r=await sb.from('program_agreements').select('*').eq('user_id',ME.id).order('version',{ascending:false}).limit(1).maybeSingle();if(r.error||!r.data){toast('Could not open it. Try again.');return}
+  var a=r.data;sheet('Your signed agreement','<p class="muted">Signed by '+esc(a.signed_name)+' on '+new Date(a.agreed_at).toLocaleString()+', version '+a.version+'.</p><div class="tbody">'+termsHtml(a.body)+'</div><button class="btn" id="agPrint">Print or save a copy</button>');$('agPrint').onclick=function(){printAgreement(a)}}
 /* ---------- account ---------- */
 var ACC=null,PAUSED=false;
 function gate(title,msg,form,out,paused){PAUSED=!!paused;$('gatePaused').style.display=paused?'':'none';$('gate').classList.add('on');$('gateTitle').textContent=title;$('gateMsg').textContent=msg||'';$('gateMsg').style.color='#9AA2AE';$('gateForm').style.display=form?'':'none';$('gateOut').style.display=out?'':'none'}
@@ -1212,6 +1243,8 @@ async function boot(){
   if(p.error){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
   if(!p.data){var st=await sb.from('program_staff').select('user_id').eq('user_id',ME.id).maybeSingle();if(st.data){location.replace('program.html');return}
     gate('Not set up yet','This login is not linked to a program. Call or text the clinic at 631-675-0516.',false,true);return}
+  var tm=await sb.rpc('program_my_terms');if(tm.error){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
+  if(tm.data&&tm.data.version&&!tm.data.agreed_at){termsGate(tm.data);return}
   var ok=await checkAccess();if(ok===null){gate('No connection','Could not reach the clinic. Check your internet and reload this page.',false,true);return}
   if(!ok){sb.from('program_patients').update({last_seen_at:new Date().toISOString()}).eq('id',p.data.id).then(function(){});pausedGate();return}
   PT=p.data;

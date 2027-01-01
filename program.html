@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261230152958">
+<meta name="build" content="20270101011457">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -169,6 +169,7 @@ tr.away td{background:#FDECEC}tr.away .pill.red{background:#B42323;color:#fff}
 .pick{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px;background:#fff}.pick button.item{width:100%;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer;padding:10px 12px;display:flex;align-items:center;gap:10px;margin:0;border-radius:0}.pick button.item:hover{background:#F4F5F7}.pick .s{display:block}
 .swrow{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}.sw{flex:none;width:54px;height:32px;border-radius:16px;border:0;background:#C4CAD2;padding:3px;cursor:pointer}.sw span{display:block;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}.sw.on{background:#B42323}.sw.on span{transform:translateX(22px)}.sw:disabled{opacity:.5;cursor:default}.swform{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
 .thsort{font-weight:700;text-transform:inherit;letter-spacing:inherit;color:inherit;font-size:inherit;text-decoration:none;white-space:nowrap}.thsort.on{color:var(--brand)}
+.termsbox{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:#fff;font-size:14px}.termsbox h4{margin:12px 0 4px}.termsbox p{margin:5px 0}.termsbox .strong{font-weight:700}
 </style>
 </head>
 <body>
@@ -736,6 +737,36 @@ function labRows(p,prev){
 }
 /* app access: automatic (a visit in the last 90 days), always on, or inactive. The database decides; this only shows it. */
 function isPaused(p){var a=A.acc[p.id];return !!(p.active&&a&&a.ok===false)}
+function termsHtml(b){var h='',ul=false;String(b).split('\n').forEach(function(l){l=l.trim();var li=l.indexOf('- ')===0;if(ul&&!li){h+='</ul>';ul=false}if(!l)return;
+  if(li){if(!ul){h+='<ul>';ul=true}h+='<li>'+esc(l.slice(2))+'</li>'}else if(l.indexOf('## ')===0)h+='<h4>'+esc(l.slice(3))+'</h4>';else if(l.indexOf('!!')===0)h+='<p class="strong">'+esc(l.slice(2))+'</p>';else h+='<p>'+esc(l)+'</p>'});return h+(ul?'</ul>':'')}
+/* one signed copy, ready to print or save as PDF */
+function printAgreement(a){
+  var w=window.open('','_blank');if(!w){toast('Allow pop-ups to open the signed copy');return}
+  w.document.write('<html><head><meta charset="utf-8"><title>Signed agreement</title><style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#15181D;margin:32px;font-size:12.5px;line-height:1.45}h1{font-size:18px}h4{margin:14px 0 4px;font-size:13px}p{margin:4px 0}.strong{font-weight:700}table{border-collapse:collapse;margin-top:10px}td{padding:5px 14px 5px 0;vertical-align:top}.sig{border-top:3px solid #EF4040;margin-top:22px;padding-top:10px;page-break-inside:avoid}</style></head><body><h1>'+esc(a.title)+'</h1><p>Version '+a.version+'</p>'+termsHtml(a.body)
+    +'<div class="sig"><h1>Signed electronically</h1><p><b>Checked and agreed:</b></p><ul>'+(a.checks||[]).map(function(c){return '<li>'+esc(c)+'</li>'}).join('')+'</ul><table>'+[['Signed name',a.signed_name],['Name on file',a.name_on_file],['Login email',a.email],['Date and time',new Date(a.agreed_at).toLocaleString(undefined,{dateStyle:'long',timeStyle:'long'})],['Internet address',a.ip],['Device',a.device],['Record number',a.id],['Document fingerprint',a.body_hash]].map(function(r){return '<tr><td><b>'+r[0]+'</b></td><td>'+esc(r[1]||'Not recorded')+'</td></tr>'}).join('')+'</table></div></body></html>');
+  w.document.close();setTimeout(function(){w.print()},400);
+}
+async function openAgreement(id){var r=await sb.from("program_agreements").select("*").eq("id",id).single();if(r.error){toast(r.error.message);return}
+  var a=r.data;openSheet('<h2>Signed agreement</h2><p class="small"><b>'+esc(a.signed_name)+'</b>'+(a.name_on_file&&a.name_on_file.toLowerCase()!==a.signed_name.toLowerCase()?' <span class="pill amber">Name on file: '+esc(a.name_on_file)+'</span>':"")+'<br>'+new Date(a.agreed_at).toLocaleString()+' · version '+a.version+'<br>'+esc([a.email,a.ip].filter(Boolean).join(" · "))+'</p><div class="termsbox">'+termsHtml(a.body)+'</div><div class="row" style="margin-top:14px"><button class="btn" id="agP">Print or save as PDF</button><button class="btn ghost" id="agX">Close</button></div>');
+  $("agX").onclick=closeSheet;$("agP").onclick=function(){printAgreement(a)}}
+function agreeRow(p){return p.user_id?'<h3>App agreement</h3><div id="agBox"><p class="muted small">Loading</p></div>':""}
+async function wireAgree(p){if(!$("agBox"))return;var r=await sb.from("program_agreements").select("id,version,signed_name,agreed_at").eq("patient_id",p.id).order("version",{ascending:false});if(!$("agBox"))return;
+  $("agBox").innerHTML=r.error?'<p class="small muted">Could not load.</p>':r.data&&r.data.length?r.data.map(function(a){return '<div class="row"><span class="pill good">Signed</span><span class="small muted grow">'+esc(a.signed_name)+', '+new Date(a.agreed_at).toLocaleString()+', version '+a.version+'</span><button class="btn ghost sm" data-ag="'+a.id+'">Open</button></div>'}).join(""):'<div class="row"><span class="pill amber">Not signed yet</span><span class="small muted">They are asked the next time they open the app.</span></div>';
+  [].forEach.call($("agBox").querySelectorAll("[data-ag]"),function(b){b.onclick=function(){openAgreement(b.dataset.ag)}})}
+/* every signed copy in one place */
+async function renderAgreements(){
+  $("main").innerHTML='<div class="card"><p class="muted">Loading</p></div>';
+  var r=await Promise.all([pageAgree(),sb.from("program_terms").select("version,title,created_at").order("version",{ascending:false}).limit(1)]);if(curTab!=="agreements")return;
+  if(r[0].error||r[1].error){$("main").innerHTML='<div class="card"><p class="muted">Could not load. Try again.</p></div>';return}
+  var cur=(r[1].data||[])[0]||{version:0},L=r[0].data,q=A.agq||"",done={};L.forEach(function(a){if(a.version===cur.version)done[a.patient_id]=1});
+  var miss=A.patients.filter(function(p){return p.active&&p.user_id&&!done[p.id]}).sort(function(a,b){return a.name<b.name?-1:1});
+  function csv(){var c=function(v){v=String(v==null?"":v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'},x=[["Signed name","Name on file","Email","Signed at","Version","Internet address","Device","Record number","Document fingerprint"]].concat(L.map(function(a){return [a.signed_name,a.name_on_file,a.email,a.agreed_at,a.version,a.ip,a.device,a.id,a.body_hash]})).map(function(z){return z.map(c).join(",")}).join("\r\n"),u=URL.createObjectURL(new Blob([x],{type:"text/csv"})),e=document.createElement("a");e.href=u;e.download="signed-agreements-"+todayISO()+".csv";e.click();setTimeout(function(){URL.revokeObjectURL(u)},2000)}
+  function rows(){var l=L.filter(function(a){return (a.signed_name+" "+(a.name_on_file||"")+" "+(a.email||"")).toLowerCase().indexOf(q)>=0});return l.length?'<div class="list">'+l.slice(0,300).map(function(a){return '<div class="item"><div class="grow"><div class="t">'+esc(a.signed_name)+'</div><div class="s">'+new Date(a.agreed_at).toLocaleString()+' · version '+a.version+(a.email?' · '+esc(a.email):"")+'</div></div><button class="btn ghost sm" data-ag="'+a.id+'">Open</button></div>'}).join("")+'</div>':'<p class="muted small">None yet.</p>'}
+  function wire(){[].forEach.call($("main").querySelectorAll("[data-ag]"),function(b){b.onclick=function(){openAgreement(b.dataset.ag)}})}
+  $("main").innerHTML='<div class="card"><div class="row"><h2 class="grow" style="margin:0">Signed agreements</h2><button class="btn ghost sm" id="agCsv">Download list</button></div><p class="muted small">Patients must sign version '+cur.version+' before the app opens. Each signed copy is saved with the exact wording, name, date, time and device. Nobody can change or delete one here, including staff.</p><div class="row small" style="margin-bottom:10px"><span class="pill good">'+Object.keys(done).length+' signed the current version</span><span class="pill '+(miss.length?"amber":"slate")+'">'+miss.length+' with a login not signed yet</span></div><input id="agQ" type="text" placeholder="Search by name or email" aria-label="Search signed agreements" value="'+esc(q)+'"><div id="agL" style="margin-top:10px">'+rows()+'</div></div>'+(miss.length?'<div class="card"><h2>Not signed yet</h2><p class="muted small" style="margin-top:0">They have a login and will be asked the next time they open the app.</p><p>'+miss.map(function(p){return esc(p.name)}).join(", ")+'</p></div>':"");
+  $("agCsv").onclick=csv;$("agQ").oninput=function(){A.agq=q=this.value.trim().toLowerCase();$("agL").innerHTML=rows();wire()};wire();
+}
+async function pageAgree(){var o=[],n=0;for(;;){var r=await sb.from("program_agreements").select("id,patient_id,version,signed_name,name_on_file,email,agreed_at,ip,device,body_hash").order("agreed_at",{ascending:false}).order("id").range(n,n+999);if(r.error)return r;o=o.concat(r.data||[]);if((r.data||[]).length<1000)return {data:o};n+=1000}}
 function accessRow(p){
   var a=A.acc[p.id]||{},t=todayISO(),last=a.last?(a.from_visit?"Last visit ":"No visit on file. Added ")+labDate(a.last):"";
   var pill=!p.active?'<span class="pill slate">Inactive</span>':a.ok===false?'<span class="pill red">Paused, no visit in 90 days</span>':a.why==="always"?'<span class="pill good">Always on</span>':'<span class="pill good">On</span>';
@@ -1079,7 +1110,7 @@ function pLogs(pid){return A.lmap[pid]||[]}
 function pSupply(pid,name){return (A.smap[pid]||[]).filter(function(x){return x.medication===name})[0]}
 function pStatus(p){return patientStatus(pProtos(p.id),pLogs(p.id))}
 function usageOf(p){return {last:p.last_seen_at,opens7:A.opens[p.id]||0}}
-async function startAdmin(){curTab=location.hash.replace("#","")||"board";if(["board","testosterone","patients","requests","medications","reference","staff"].indexOf(curTab)<0)curTab=curTab==="pharmacies"?"medications":"board";await loadAdmin();handleDeepLink();render()}
+async function startAdmin(){curTab=location.hash.replace("#","")||"board";if(["board","testosterone","patients","requests","medications","agreements","reference","staff"].indexOf(curTab)<0)curTab=curTab==="pharmacies"?"medications":"board";await loadAdmin();handleDeepLink();render()}
 function handleDeepLink(){
   var q=new URLSearchParams(location.search);var cid=q.get("client");if(!cid)return;
   history.replaceState(null,"",location.pathname+location.hash);
@@ -1094,10 +1125,10 @@ function render(){
   var active=A.patients.filter(function(p){return p.active});
   var stats=active.map(function(p){var st=pStatus(p),z=isPaused(p);return {p:p,st:z?Object.assign({},st,{overdue:[],today:[]}):st,u:usageOf(p),paused:z}});
   var nOver=stats.filter(function(s){return s.st.overdue.length}).length,nToday=stats.filter(function(s){return !s.st.overdue.length&&s.st.today.length}).length;
-  var tabs=[{id:"board",label:"Due board",n:nOver+nToday,cls:nOver?"":"amber"},{id:"testosterone",label:"Testosterone",n:trtRows().filter(function(r){return r.flags.length}).length,cls:"amber"},{id:"patients",label:"Patients"},{id:"requests",label:"Requests",n:A.reqs.filter(function(r){return r.status==="new"}).length},{id:"medications",label:"Medications"}];
+  var tabs=[{id:"board",label:"Due board",n:nOver+nToday,cls:nOver?"":"amber"},{id:"testosterone",label:"Testosterone",n:trtRows().filter(function(r){return r.flags.length}).length,cls:"amber"},{id:"patients",label:"Patients"},{id:"requests",label:"Requests",n:A.reqs.filter(function(r){return r.status==="new"}).length},{id:"medications",label:"Medications"},{id:"agreements",label:"Agreements"}];
   if(role==="admin")tabs.push({id:"staff",label:"Staff"});
   setTabs(tabs);
-  if(curTab==="board")renderBoard(stats);else if(curTab==="patients")renderPatients();else if(curTab==="testosterone")renderTrt();else if(curTab==="requests")renderRequests();else if(curTab==="medications"||curTab==="pharmacies")renderItems();else if(curTab==="reference")renderReference();else renderStaff();
+  if(curTab==="board")renderBoard(stats);else if(curTab==="patients")renderPatients();else if(curTab==="testosterone")renderTrt();else if(curTab==="requests")renderRequests();else if(curTab==="medications"||curTab==="pharmacies")renderItems();else if(curTab==="reference")renderReference();else if(curTab==="agreements")renderAgreements();else renderStaff();
 }
 function renderBoard(stats){
   var nOver=stats.filter(function(s){return s.st.overdue.length}).length;
@@ -1188,7 +1219,7 @@ function renderPatientDetail(id){
     h+='<h3>From the clinic app</h3><div class="row" style="gap:24px;align-items:flex-start"><div><div class="faint small">Last visit</div>'+visitTxt(cl)+'</div><div><div class="faint small">Last payment</div>'+payTxt(cl)+'</div><div><div class="faint small">Last medication</div>'+medTxt(cl)+'</div>'+(cl.trt_paid_date?'<div><div class="faint small">Last paid, testosterone</div>'+money(cl.trt_paid_amount)+'<div class="small muted">'+fmtDate(cl.trt_paid_date)+'</div></div>':"")+(cl.next_appt_date&&cl.next_appt_date>=todayISO()?'<div><div class="faint small">Next appointment</div>'+fmtDate(cl.next_appt_date)+'</div>':"")+'</div>';
     if(need.length)h+='<div class="list" style="margin-top:12px">'+need.map(function(m){return mustSetRow(cl,m)}).join("")+'</div>';
     if(anyDis)h+='<button class="btn ghost sm" style="margin-top:10px" data-undis="'+esc(p.client_id)+'">Flag "not needed" medications again</button>'}
-  h+=accessRow(p);
+  h+=accessRow(p);h+=agreeRow(p);
   /* login */
   h+='<h3>Patient login</h3>';
   if(p.user_id)h+='<div class="row"><span class="pill good">Active</span><span class="small muted">'+esc(p.email||"")+'</span><span class="right"></span><button class="btn ghost sm" id="resetPw">Reset password</button><button class="btn danger sm" id="rmLogin">Remove login</button></div>';
@@ -1224,7 +1255,7 @@ function renderPatientDetail(id){
   var myReq=A.reqs.filter(function(r){return r.patient_id===id&&REQ_OPEN.indexOf(r.status)>=0});
   if(myReq.length)h='<div class="card"><h2>Open requests</h2><div class="list">'+myReq.map(reqRow).join("")+'</div></div>'+h;
   $("main").innerHTML=h;
-  wireMustSet();wireReqs();wireExtras(id);wireLabs(p);wireAccess(p);wirePeople();
+  wireMustSet();wireReqs();wireExtras(id);wireLabs(p);wireAccess(p);wireAgree(p);wirePeople();
   $("back").onclick=function(){A.openId=null;render()};
   $("editP").onclick=function(){editPatient(p)};
   if($("mkLogin"))$("mkLogin").onclick=function(){loginSheet(p,"create_login")};
